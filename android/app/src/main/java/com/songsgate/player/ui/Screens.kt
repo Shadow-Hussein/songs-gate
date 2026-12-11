@@ -197,7 +197,7 @@ private fun TrackRowItem(
     onClick: () -> Unit,
     menu: @Composable (close: () -> Unit) -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     val missing = row.path == null
     ListItem(
         modifier = Modifier.clickable(enabled = !missing, onClick = onClick),
@@ -226,8 +226,8 @@ private fun TrackRowItem(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (row.track.durationMs > 0) Text(fmtMs(row.track.durationMs), style = MaterialTheme.typography.bodySmall)
                 Box {
-                    IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "More") }
-                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) { menu { open = false } }
+                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) { menu { menuOpen = false } }
                 }
             }
         },
@@ -381,7 +381,7 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
 // ---------- playlists ----------
 
 @Composable
-private fun PlaylistsScreen(app: SongsGateApp, open: (String) -> Unit) {
+private fun PlaylistsScreen(app: SongsGateApp, onOpen: (String) -> Unit) {
     val playlists by app.library.playlists.collectAsStateWithLifecycle()
     val tracks by app.library.tracks.collectAsStateWithLifecycle()
     val live = remember(tracks) { tracks.map { it.track.id }.toSet() }
@@ -397,7 +397,7 @@ private fun PlaylistsScreen(app: SongsGateApp, open: (String) -> Unit) {
                 items(playlists, key = { it.id }) { p ->
                     val n = p.trackIds.count { it in live }
                     ListItem(
-                        modifier = Modifier.clickable { open(p.id) },
+                        modifier = Modifier.clickable { onOpen(p.id) },
                         leadingContent = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) },
                         headlineContent = { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(if (n == 1) "1 song" else "$n songs") },
@@ -408,7 +408,7 @@ private fun PlaylistsScreen(app: SongsGateApp, open: (String) -> Unit) {
         }
     }
     if (creating) {
-        NameDialog("New playlist", "", onSave = { open(app.library.createPlaylist(it).id) }, onDismiss = { creating = false })
+        NameDialog("New playlist", "", onSave = { onOpen(app.library.createPlaylist(it).id) }, onDismiss = { creating = false })
     }
 }
 
@@ -662,8 +662,8 @@ private fun Artwork(bytes: ByteArray?, size: androidx.compose.ui.unit.Dp?, modif
 }
 
 @Composable
-private fun MiniPlayer(np: NowPlaying, player: PlayerController, open: () -> Unit) {
-    Surface(tonalElevation = 3.dp, modifier = Modifier.clickable(onClick = open)) {
+private fun MiniPlayer(np: NowPlaying, player: PlayerController, onOpen: () -> Unit) {
+    Surface(tonalElevation = 3.dp, modifier = Modifier.clickable(onClick = onOpen)) {
         Column {
             LinearProgressIndicator(
                 progress = { if (np.durationMs > 0) np.positionMs.toFloat() / np.durationMs else 0f },

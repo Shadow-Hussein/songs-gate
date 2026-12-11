@@ -84,7 +84,9 @@ Every Android release must be signed with the same key, or phones refuse the upd
 - In Slint, list rows inside a `ContextMenuArea` collapse unless the area has an explicit height.
 - With a very long checkout path, the MSVC linker fails with LNK1104. Set `CARGO_TARGET_DIR` to a short folder.
 - If Gradle fails to connect to the Kotlin daemon, add `-Pkotlin.compiler.execution.strategy=in-process`.
-- `windows/target/`, Android `build/` folders and `graphify-out/` are generated and gitignored. Don't edit or commit them.
+- `windows/target/` and Android `build/` folders are generated and gitignored. Don't edit or commit them.
+- The graphify graph in `graphify-out/` is committed (only its cache, `manifest.json` and dated backups are ignored). Never edit it by hand: after changing code, run `graphify update .` and commit the updated graph with the change.
+- Graphify's Kotlin parser treats `open` as the keyword even where Kotlin allows it as a name, and then drops the whole file from the graph. Don't name variables or parameters `open` in Kotlin (use `menuOpen`, `onOpen`).
 
 ## graphify
 
