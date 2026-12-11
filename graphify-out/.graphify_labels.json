@@ -1,5 +1,5 @@
 {
-  "0": "App",
+  "0": "wire",
   "1": "server.rs",
   "2": "Db",
   "3": "SyncClient",
@@ -24,7 +24,7 @@
   "22": "gradlew",
   "23": "graphify reference: add a URL and watch a folder",
   "24": "graphify reference: commit hook and native CLAUDE.md integration",
-  "25": "lib.rs",
+  "25": "main.rs",
   "26": "graphify reference: GitHub clone and cross-repo merge",
   "27": "graphify reference: transcribe video and audio",
   "28": "app/build.gradle.kts",
@@ -36,5 +36,9 @@
   "34": "settings.gradle.kts",
   "35": ".query",
   "36": "clock.rs",
-  "37": "mdns.rs"
+  "37": "mdns.rs",
+  "38": "App",
+  "39": "post",
+  "40": "art.rs",
+  "41": ".want_thumbs"
 }

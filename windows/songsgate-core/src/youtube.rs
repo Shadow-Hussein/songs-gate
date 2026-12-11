@@ -379,6 +379,18 @@ pub fn fmt_duration(secs: f64) -> String {
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
+/// The video id of a downloaded file, from the "[id]" that ends its name.
+pub fn file_video_id(file_name: &str) -> Option<&str> {
+    let stem = file_name.rsplit_once('.').map_or(file_name, |(s, _)| s);
+    let id = stem.strip_suffix(']')?.rsplit_once('[')?.1;
+    (id.len() == 11 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then_some(id)
+}
+
+/// A medium-size thumbnail of a video, for downloads saved without cover art.
+pub fn thumbnail_url(video_id: &str) -> String {
+    format!("https://i.ytimg.com/vi/{video_id}/mqdefault.jpg")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -464,5 +476,13 @@ mod tests {
         assert!(p.iter().any(|c| c.ext == "mp3" && c.needs_ffmpeg));
         assert!(p.iter().any(|c| c.video && c.ext == "mp4"));
         assert!(p.iter().all(|c| c.size.is_none()));
+    }
+
+    #[test]
+    fn finds_the_video_id_in_file_names() {
+        for c in vectors()["file_ids"].as_array().unwrap() {
+            let file = c["file"].as_str().unwrap();
+            assert_eq!(file_video_id(file), c["id"].as_str(), "{file}");
+        }
     }
 }

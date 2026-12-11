@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -29,11 +30,17 @@ data class NowPlaying(
     val artwork: ByteArray? = null,
 )
 
+/** A song coming up. `index` is its place in the player's list, which shuffle plays out of order. */
+data class QueueItem(val index: Int, val id: String, val title: String, val artist: String)
+
 /** The app's handle on the playback service. */
 class PlayerController(context: Context, scope: CoroutineScope) {
     private var controller: MediaController? = null
     private val _state = MutableStateFlow(NowPlaying())
     val state: StateFlow<NowPlaying> = _state
+    private val _queue = MutableStateFlow<List<QueueItem>>(emptyList())
+    /** The songs after the current one, in the order they will play. */
+    val queue: StateFlow<List<QueueItem>> = _queue
 
     init {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
@@ -41,10 +48,19 @@ class PlayerController(context: Context, scope: CoroutineScope) {
         future.addListener({
             controller = future.get().also {
                 it.addListener(object : Player.Listener {
-                    override fun onEvents(player: Player, events: Player.Events) = update()
+                    override fun onEvents(player: Player, events: Player.Events) {
+                        update()
+                        if (events.containsAny(
+                                Player.EVENT_TIMELINE_CHANGED,
+                                Player.EVENT_MEDIA_ITEM_TRANSITION,
+                                Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                            )
+                        ) updateQueue()
+                    }
                 })
             }
             update()
+            updateQueue()
         }, ContextCompat.getMainExecutor(context))
         scope.launch {
             while (true) {
@@ -68,6 +84,49 @@ class PlayerController(context: Context, scope: CoroutineScope) {
             repeatMode = c.repeatMode,
             artwork = md.artworkData,
         )
+    }
+
+    private fun updateQueue() {
+        val c = controller ?: return
+        val timeline = c.currentTimeline
+        val out = mutableListOf<QueueItem>()
+        if (!timeline.isEmpty) {
+            // Without repeat, so the list ends after the last song instead of going round.
+            fun after(i: Int) = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
+            var i = after(c.currentMediaItemIndex)
+            while (i != C.INDEX_UNSET && out.size < timeline.windowCount) {
+                val item = c.getMediaItemAt(i)
+                out += QueueItem(
+                    i, item.mediaId,
+                    item.mediaMetadata.title?.toString() ?: "",
+                    item.mediaMetadata.artist?.toString() ?: "",
+                )
+                i = after(i)
+            }
+        }
+        _queue.value = out
+    }
+
+    /** Plays the queue's song at player index `index`. */
+    fun playQueueItem(index: Int) {
+        val c = controller ?: return
+        if (index !in 0 until c.mediaItemCount) return
+        c.seekToDefaultPosition(index)
+        c.play()
+    }
+
+    fun removeQueueItem(index: Int) {
+        val c = controller ?: return
+        if (index in 0 until c.mediaItemCount && index != c.currentMediaItemIndex) c.removeMediaItem(index)
+    }
+
+    /** Empties the queue except for the current song, which plays to its end. */
+    fun clearQueue() {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) return
+        val cur = c.currentMediaItemIndex
+        c.removeMediaItems(cur + 1, c.mediaItemCount)
+        c.removeMediaItems(0, cur)
     }
 
     /** Plays `rows` from `index`. Tracks whose file isn't here yet are left out. */

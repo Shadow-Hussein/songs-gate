@@ -5052,6 +5052,7 @@ dependencies = [
  "axum",
  "futures-util",
  "hex",
+ "image",
  "lofty",
  "mdns-sd",
  "reqwest",

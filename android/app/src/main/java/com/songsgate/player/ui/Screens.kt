@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -55,6 +58,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -80,6 +84,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -88,6 +93,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -95,9 +101,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -109,6 +118,7 @@ import com.songsgate.player.SongsGateApp
 import com.songsgate.player.data.TrackRow
 import com.songsgate.player.player.NowPlaying
 import com.songsgate.player.player.PlayerController
+import com.songsgate.player.player.QueueItem
 import com.songsgate.player.sync.FoundHub
 import com.songsgate.player.sync.SyncClient
 import kotlinx.coroutines.launch
@@ -129,6 +139,8 @@ fun AppRoot(app: SongsGateApp, sharedUrl: MutableState<String?>) {
     var openPlaylist by rememberSaveable { mutableStateOf<String?>(null) }
     var nowPlayingOpen by remember { mutableStateOf(false) }
     val np by app.player.state.collectAsStateWithLifecycle()
+    val allTracks by app.library.tracks.collectAsStateWithLifecycle()
+    val byId = remember(allTracks) { allTracks.associateBy { it.track.id } }
 
     LaunchedEffect(sharedUrl.value) { if (sharedUrl.value != null) tab = 2 }
     BackHandler(enabled = tab == 1 && openPlaylist != null) { openPlaylist = null }
@@ -136,7 +148,7 @@ fun AppRoot(app: SongsGateApp, sharedUrl: MutableState<String?>) {
     Scaffold(
         bottomBar = {
             Column {
-                if (np.trackId != null) MiniPlayer(np, app.player) { nowPlayingOpen = true }
+                if (np.trackId != null) MiniPlayer(np, app.player, byId[np.trackId]) { nowPlayingOpen = true }
                 NavigationBar {
                     tabs.forEachIndexed { i, t ->
                         NavigationBarItem(
@@ -161,7 +173,10 @@ fun AppRoot(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         }
     }
     if (nowPlayingOpen) {
-        ModalBottomSheet(onDismissRequest = { nowPlayingOpen = false }) { NowPlayingSheet(np, app.player) }
+        ModalBottomSheet(
+            onDismissRequest = { nowPlayingOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) { NowPlayingSheet(np, app.player, byId) }
     }
 }
 
@@ -225,10 +240,15 @@ private fun TrackRowItem(
             if (selecting) {
                 Checkbox(checked = checked, onCheckedChange = null)
             } else {
-                Icon(
-                    if (playing) Icons.Filled.GraphicEq else Icons.Filled.MusicNote, null,
-                    tint = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    TrackThumb(row, 44.dp)
+                    if (playing) {
+                        Box(
+                            Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.5f)),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.GraphicEq, "Playing", tint = MaterialTheme.colorScheme.primary) }
+                    }
+                }
             }
         },
         headlineContent = {
@@ -752,12 +772,19 @@ private const val REPO_URL = "https://github.com/Shadow-Hussein/songs-gate"
 
 // ---------- player ----------
 
+/** Cover art from the playing file, or the song's list thumbnail when the file has none. */
 @Composable
-private fun Artwork(bytes: ByteArray?, size: androidx.compose.ui.unit.Dp?, modifier: Modifier = Modifier) {
+private fun Artwork(bytes: ByteArray?, fallback: TrackRow?, size: androidx.compose.ui.unit.Dp?, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current.applicationContext
     val bmp = remember(bytes) { bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+    val id = fallback?.track?.id
+    val thumb by produceState<ImageBitmap?>(id?.let { Covers.cached(it) }, id, bmp) {
+        if (value == null && bmp == null && fallback != null) value = Covers.load(ctx, fallback)
+    }
+    val shown = bmp ?: thumb
     val m = (if (size != null) modifier.size(size) else modifier).clip(RoundedCornerShape(8.dp))
-    if (bmp != null) {
-        Image(bmp, null, m, contentScale = ContentScale.Crop)
+    if (shown != null) {
+        Image(shown, null, m, contentScale = ContentScale.Crop)
     } else {
         Box(m.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.MusicNote, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -766,7 +793,7 @@ private fun Artwork(bytes: ByteArray?, size: androidx.compose.ui.unit.Dp?, modif
 }
 
 @Composable
-private fun MiniPlayer(np: NowPlaying, player: PlayerController, onOpen: () -> Unit) {
+private fun MiniPlayer(np: NowPlaying, player: PlayerController, row: TrackRow?, onOpen: () -> Unit) {
     Surface(tonalElevation = 3.dp, modifier = Modifier.clickable(onClick = onOpen)) {
         Column {
             LinearProgressIndicator(
@@ -774,7 +801,7 @@ private fun MiniPlayer(np: NowPlaying, player: PlayerController, onOpen: () -> U
                 modifier = Modifier.fillMaxWidth().height(2.dp),
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Artwork(np.artwork, 44.dp)
+                Artwork(np.artwork, row, 44.dp)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(np.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                     if (np.artist.isNotEmpty()) Text(np.artist, maxLines = 1, style = MaterialTheme.typography.bodySmall)
@@ -788,16 +815,53 @@ private fun MiniPlayer(np: NowPlaying, player: PlayerController, onOpen: () -> U
     }
 }
 
+/**
+ * The playing song and its controls fill the sheet, with the "Up next" bar showing below them.
+ * Dragging up scrolls the queue into view; tapping the bar does the same.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NowPlayingSheet(np: NowPlaying, player: PlayerController) {
+private fun NowPlayingSheet(np: NowPlaying, player: PlayerController, byId: Map<String, TrackRow>) {
+    val queue by player.queue.collectAsStateWithLifecycle()
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val screen = LocalConfiguration.current.screenHeightDp.dp
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val room = if (constraints.hasBoundedHeight && maxHeight < screen) maxHeight else screen
+        // Leaves space for the drag handle above and the "Up next" bar below.
+        val playerHeight = (room - 150.dp).coerceAtLeast(380.dp)
+        LazyColumn(state = list, modifier = Modifier.fillMaxWidth()) {
+            item(key = "player") {
+                PlayerPanel(np, player, byId[np.trackId], Modifier.fillMaxWidth().height(playerHeight))
+            }
+            stickyHeader(key = "up-next") {
+                UpNextBar(
+                    count = queue.size,
+                    onOpen = { scope.launch { list.animateScrollToItem(1) } },
+                    onClear = { player.clearQueue() },
+                )
+            }
+            items(queue, key = { "${it.index}:${it.id}" }) { q ->
+                QueueRow(q, byId[q.id], onPlay = { player.playQueueItem(q.index) }, onRemove = { player.removeQueueItem(q.index) })
+            }
+            // Room to scroll the last songs up past the bottom edge.
+            item(key = "end") { Spacer(Modifier.height(32.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun PlayerPanel(np: NowPlaying, player: PlayerController, row: TrackRow?, modifier: Modifier) {
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     val progress = if (np.durationMs > 0) np.positionMs.toFloat() / np.durationMs else 0f
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 28.dp).padding(bottom = 32.dp),
+        modifier.padding(horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Artwork(np.artwork, null, Modifier.fillMaxWidth(0.8f).aspectRatio(1f))
+        // Shrinks on short screens so the controls always fit.
+        Artwork(np.artwork, row, null, Modifier.weight(1f, fill = false).fillMaxWidth(0.85f).aspectRatio(1f))
         Spacer(Modifier.height(20.dp))
         Text(np.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (np.artist.isNotEmpty()) Text(np.artist, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -832,4 +896,45 @@ private fun NowPlayingSheet(np: NowPlaying, player: PlayerController) {
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UpNextBar(count: Int, onOpen: () -> Unit, onClear: () -> Unit) {
+    // Opaque, so the songs scrolling under it stay hidden.
+    Surface(color = BottomSheetDefaults.ContainerColor, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+        Column {
+            HorizontalDivider()
+            Row(
+                Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Up next", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (count == 0) "Nothing after this song" else songs(count),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onClear, enabled = count > 0) {
+                    Icon(Icons.Filled.ClearAll, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Clear")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueRow(q: QueueItem, row: TrackRow?, onPlay: () -> Unit, onRemove: () -> Unit) {
+    ListItem(
+        modifier = Modifier.clickable(onClick = onPlay),
+        leadingContent = { TrackThumb(row, 44.dp) },
+        headlineContent = { Text(q.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { if (q.artist.isNotEmpty()) Text(q.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        trailingContent = { IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, "Remove from queue") } },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
 }

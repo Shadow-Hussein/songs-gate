@@ -20,9 +20,13 @@ An audio player for Windows and Android that keeps your songs and playlists the 
 2. On the phone, open **Sync**. The PC should appear on its own when both are on the same Wi-Fi. If it doesn't, type the PC's IP address.
 3. Enter the 6-digit code shown on the PC under **Sync & settings**. The code changes every 5 minutes.
 
-After pairing, the phone syncs when the app opens, when you tap **Sync now** on either device, and every few hours while on Wi-Fi. While the app is open on the phone, changes made on either device sync within a few seconds; the PC shows the phone as **Connected** under **Sync & settings**. Add songs on either side with **Import**, by dropping files into the library folder (then **Rescan** on the PC), by sharing a link to the phone app, or from the YouTube page. On the phone, the phone icon in **Library** lists the songs and videos stored anywhere on the phone; tick the ones you want and they are copied into the library.
+After pairing, the phone syncs when the app opens, when you tap **Sync now** on either device, and every few hours while on Wi-Fi. While the app is open on the phone, changes made on either device sync within a few seconds; the PC shows the phone as **Connected** under **Sync & settings**. Add songs on either side with **Import** (the + button), by dropping files into the library folder (then **Rescan**, the circular arrow, on the PC), by sharing a link to the phone app, or from the YouTube page. On the phone, the phone icon in **Library** lists the songs and videos stored anywhere on the phone; tick the ones you want and they are copied into the library.
 
 The **About** section at the bottom of **Sync & settings** (PC) and the sync screen (phone) shows the installed version and links to this repository.
+
+Song lists show each song's cover art. Songs without any, such as YouTube downloads made on the phone, show the video's thumbnail instead, fetched once and kept.
+
+**The queue.** On the PC, the list button beside the volume opens the queue: the playing song and what comes next, in play order (shuffled when shuffle is on). Double-click a song to jump to it, click × to take it out, or **Clear** to empty the queue after the current song. On the phone, tap the player bar to open the playing song with its controls; drag up to see **Up next**, where you can tap a song to play it, × to remove it, or **Clear**. Hovering an icon button on the PC shows what it does.
 
 To act on several songs at once, select them: on the PC, click, Ctrl+click or Shift+click rows (or tick the box that appears on hover, Ctrl+A selects all), and on the phone long-press a song, then tap others. Then play them, add them to a playlist (or a new one), remove them from a playlist, or delete them. On the PC, right-clicking a selected row acts on the whole selection.
 

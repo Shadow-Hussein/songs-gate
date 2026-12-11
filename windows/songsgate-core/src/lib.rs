@@ -1,6 +1,7 @@
 //! Library, sync rules and the hub server for Songs;Gate.
 //! The protocol is described in `docs/sync-protocol.md` at the repo root.
 
+pub mod art;
 pub mod clock;
 pub mod db;
 pub mod library;

@@ -243,9 +243,14 @@ fn http() -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder().user_agent("songs-gate").build()?)
 }
 
+/// Downloads `url` (a thumbnail).
+pub async fn fetch(url: &str) -> Result<Vec<u8>> {
+    Ok(http()?.get(url).send().await?.error_for_status()?.bytes().await?.to_vec())
+}
+
 /// Saves `url` (a thumbnail) to `dest`.
 pub async fn fetch_to(url: &str, dest: &Path) -> Result<()> {
-    let bytes = http()?.get(url).send().await?.error_for_status()?.bytes().await?;
+    let bytes = fetch(url).await?;
     let tmp = dest.with_extension("part");
     tokio::fs::write(&tmp, &bytes).await?;
     tokio::fs::rename(&tmp, dest).await?;

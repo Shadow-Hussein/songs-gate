@@ -180,6 +180,17 @@ object Formats {
     ).joinToString(" · ")
 
     /** Videos from `yt-dlp -J --flat-playlist "ytsearchN:…"`. */
+    /** The video id of a downloaded file, from the "[id]" that ends its name. */
+    fun fileVideoId(fileName: String): String? {
+        val stem = fileName.substringBeforeLast('.')
+        if (!stem.endsWith(']') || '[' !in stem) return null
+        val id = stem.substring(stem.lastIndexOf('[') + 1, stem.length - 1)
+        return id.takeIf { it.length == 11 && it.all { c -> c.isLetterOrDigit() && c.code < 128 || c == '-' || c == '_' } }
+    }
+
+    /** A medium-size thumbnail of a video, for downloads saved without cover art. */
+    fun thumbnailUrl(videoId: String) = "https://i.ytimg.com/vi/$videoId/mqdefault.jpg"
+
     fun parseSearch(v: JSONObject): List<YtHit> {
         val arr = v.optJSONArray("entries") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->

@@ -9,6 +9,8 @@ export struct TrackItem {
     missing: bool,
     playing: bool,
     checked: bool,
+    thumb: image,
+    has-thumb: bool,
 }
 
 export struct PlaylistItem {
@@ -59,6 +61,14 @@ global Theme {
     out property <string> icons: "Segoe MDL2 Assets";
 }
 
+// The tooltip of the icon button under the mouse, drawn by the window over everything else.
+global Tip {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> top;
+    in-out property <length> bottom;
+}
+
 component IconButton inherits Rectangle {
     in property <string> icon;
     in property <length> icon-size: 16px;
@@ -72,6 +82,17 @@ component IconButton inherits Rectangle {
     width: 36px;
     height: 36px;
     border-radius: self.width / 2;
+    property <bool> show-tip: ta.has-hover;
+    changed show-tip => {
+        if self.show-tip && root.label != "" {
+            Tip.text = root.label;
+            Tip.x = self.absolute-position.x + self.width / 2;
+            Tip.top = self.absolute-position.y;
+            Tip.bottom = self.absolute-position.y + self.height;
+        } else if Tip.text == root.label {
+            Tip.text = "";
+        }
+    }
     background: root.filled ? (ta.pressed ? Theme.accent.darker(20%) : Theme.accent)
         : (ta.pressed ? #ffffff30 : ta.has-hover ? #ffffff18 : transparent);
     Text {
@@ -83,7 +104,10 @@ component IconButton inherits Rectangle {
         vertical-alignment: center;
     }
     ta := TouchArea {
-        clicked => { root.clicked(); }
+        clicked => {
+            Tip.text = "";
+            root.clicked();
+        }
     }
 }
 
@@ -96,7 +120,7 @@ component NavItem inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
-    height: 36px;
+    height: 42px;
     border-radius: 6px;
     background: root.selected ? #ffffff1a : ta.has-hover ? #ffffff0d : transparent;
     ta := TouchArea {
@@ -107,14 +131,17 @@ component NavItem inherits Rectangle {
         padding-right: 12px;
         spacing: 12px;
         Text {
-            width: 16px;
+            width: 20px;
             text: root.icon;
             font-family: Theme.icons;
+            font-size: 18px;
             vertical-alignment: center;
             color: root.selected ? Theme.accent : Theme.muted;
         }
         Text {
             text: root.label;
+            font-size: 16px;
+            font-weight: 700;
             vertical-alignment: center;
             overflow: elide;
             horizontal-stretch: 1;
@@ -123,7 +150,8 @@ component NavItem inherits Rectangle {
         Text {
             text: root.trailing;
             vertical-alignment: center;
-            font-size: 12px;
+            font-size: 13px;
+            font-weight: 600;
             color: Theme.muted;
         }
     }
@@ -143,6 +171,100 @@ component Card inherits Rectangle {
             color: Theme.text;
         }
         @children
+    }
+}
+
+component Thumb inherits Rectangle {
+    in property <image> source;
+    in property <bool> has-image;
+    width: 36px;
+    height: 36px;
+    border-radius: 4px;
+    background: Theme.card;
+    clip: true;
+    if root.has-image: Image {
+        source: root.source;
+        width: parent.width;
+        height: parent.height;
+        image-fit: cover;
+    }
+    if !root.has-image: Text {
+        text: "\u{E8D6}";
+        font-family: Theme.icons;
+        font-size: 14px;
+        color: Theme.muted;
+    }
+}
+
+// A song in the queue: double-click plays it, the cross takes it out.
+component QueueRow inherits Rectangle {
+    in property <TrackItem> item;
+    in property <bool> current;
+    callback play();
+    callback remove();
+    height: 52px;
+    border-radius: 6px;
+    background: ta.has-hover || rm-ta.has-hover ? #ffffff0d : transparent;
+    ta := TouchArea {
+        double-clicked => { root.play(); }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        // Clear of the list's scroll bar, which lies over the right edge.
+        padding-right: 16px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Thumb {
+                source: root.item.thumb;
+                has-image: root.item.has-thumb;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                text: root.item.title;
+                overflow: elide;
+                font-weight: root.current ? 600 : 400;
+                color: root.current ? Theme.accent : Theme.text;
+            }
+            Text {
+                text: root.item.artist;
+                overflow: elide;
+                font-size: 12px;
+                color: Theme.muted;
+            }
+        }
+        Text {
+            text: root.item.duration;
+            font-size: 12px;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            width: 28px;
+            // Only the icon hides: a hidden element can't take the hover, so the cross could never be clicked.
+            Rectangle {
+                height: 28px;
+                border-radius: 14px;
+                visible: !root.current;
+                background: rm-ta.has-hover ? #ffffff18 : transparent;
+                accessible-role: button;
+                accessible-label: "Remove from queue";
+                Text {
+                    text: "\u{E711}";
+                    font-family: Theme.icons;
+                    font-size: 11px;
+                    color: Theme.muted;
+                    opacity: ta.has-hover || rm-ta.has-hover ? 1 : 0;
+                }
+                rm-ta := TouchArea {
+                    clicked => { root.remove(); }
+                }
+            }
+        }
     }
 }
 
@@ -197,6 +319,13 @@ component TrackRow inherits Rectangle {
             }
         }
         VerticalLayout {
+            alignment: center;
+            Thumb {
+                source: root.item.thumb;
+                has-image: root.item.has-thumb;
+            }
+        }
+        VerticalLayout {
             horizontal-stretch: 3;
             alignment: center;
             Text {
@@ -247,6 +376,11 @@ export component AppWindow inherits Window {
     in-out property <string> current-playlist-name;
     in-out property <string> search;
     in property <int> selected-count;
+    in-out property <bool> search-open;
+    in-out property <bool> queue-open;
+    in property <TrackItem> queue-now;
+    in property <bool> queue-has-now;
+    in property <[TrackItem]> queue-next;
     in property <string> toast;
 
     in property <string> np-title: "Nothing playing";
@@ -296,6 +430,11 @@ export component AppWindow inherits Window {
     callback set-volume(float);
     callback toggle-shuffle();
     callback cycle-repeat();
+    callback toggle-queue();
+    // Indexes into queue-next.
+    callback queue-play(int);
+    callback queue-remove(int);
+    callback queue-clear();
     callback search-changed(string);
     callback show-library();
     callback show-playlist(string);
@@ -411,551 +550,667 @@ export component AppWindow inherits Window {
         VerticalLayout {
             horizontal-stretch: 1;
 
-            // library and playlist pages
-            if root.page <= 1: VerticalLayout {
+            HorizontalLayout {
                 vertical-stretch: 1;
-                HorizontalLayout {
-                    padding: 24px;
-                    padding-bottom: 12px;
-                    spacing: 8px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        if root.page == 0: Text {
-                            text: "Library";
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    // library and playlist pages
+                    if root.page <= 1: VerticalLayout {
+                        vertical-stretch: 1;
+                        HorizontalLayout {
+                            padding: 24px;
+                            padding-bottom: 12px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                if root.page == 0: Text {
+                                    height: 40px;
+                                    text: "Library";
+                                    font-size: 26px;
+                                    font-weight: 700;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
+                                if root.page == 1: LineEdit {
+                                    height: 40px;
+                                    text <=> root.current-playlist-name;
+                                    font-size: 18px;
+                                    accepted(t) => { root.rename-playlist(root.current-playlist-id, t); }
+                                }
+                                Text {
+                                    text: root.tracks.length == 1 ? "1 song" : "\{root.tracks.length} songs";
+                                    color: Theme.muted;
+                                }
+                            }
+                            // Lined up with the title row, so the buttons are as tall as the name box
+                            // instead of stretching over the song count too.
+                            VerticalLayout {
+                                alignment: start;
+                                HorizontalLayout {
+                                    height: 40px;
+                                    spacing: 4px;
+                                    if root.search-open || root.search != "": LineEdit {
+                                        width: 220px;
+                                        height: 40px;
+                                        placeholder-text: "Search";
+                                        text <=> root.search;
+                                        init => { self.focus(); }
+                                        edited(t) => { root.search-changed(t); }
+                                    }
+                                    IconButton {
+                                        width: 40px;
+                                        height: 40px;
+                                        icon: "\u{E721}";
+                                        label: root.search-open || root.search != "" ? "Close search" : "Search";
+                                        active: root.search-open || root.search != "";
+                                        clicked => {
+                                            if root.search-open || root.search != "" {
+                                                root.search-open = false;
+                                                root.search = "";
+                                                root.search-changed("");
+                                            } else {
+                                                root.search-open = true;
+                                            }
+                                        }
+                                    }
+                                    IconButton {
+                                        width: 40px;
+                                        height: 40px;
+                                        icon: "\u{E768}";
+                                        label: "Play all";
+                                        filled: true;
+                                        clicked => { root.play-all(); }
+                                    }
+                                    if root.page == 0: IconButton {
+                                        width: 40px;
+                                        height: 40px;
+                                        icon: "\u{E710}";
+                                        label: "Import songs or videos";
+                                        clicked => { root.import-files(); }
+                                    }
+                                    if root.page == 0: IconButton {
+                                        width: 40px;
+                                        height: 40px;
+                                        icon: "\u{E72C}";
+                                        label: "Rescan the library folder";
+                                        clicked => { root.rescan(); }
+                                    }
+                                    if root.page == 1: IconButton {
+                                        width: 40px;
+                                        height: 40px;
+                                        icon: "\u{E74D}";
+                                        label: "Delete playlist";
+                                        clicked => { root.delete-playlist(root.current-playlist-id); }
+                                    }
+                                }
+                            }
+                        }
+                        if root.tracks.length == 0: Text {
+                            vertical-stretch: 1;
+                            text: root.page == 0
+                                ? "No songs yet. Import files, drop them into the library folder, download from YouTube, or sync with your phone."
+                                : "This playlist is empty. Right-click a song in the library to add it here.";
+                            color: Theme.muted;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        if root.tracks.length > 0: list-keys := FocusScope {
+                            vertical-stretch: 1;
+                            key-pressed(e) => {
+                                if e.modifiers.control && (e.text == "a" || e.text == "A") {
+                                    root.select-all();
+                                    return accept;
+                                }
+                                if e.text == Key.Delete && root.selected-count > 0 {
+                                    root.delete-rows(-1);
+                                    return accept;
+                                }
+                                if e.text == Key.Escape && root.selected-count > 0 {
+                                    root.clear-selection();
+                                    return accept;
+                                }
+                                reject
+                            }
+                            ListView {
+                                width: parent.width;
+                                height: parent.height;
+                                for t[i] in root.tracks: ContextMenuArea {
+                                    property <bool> multi: t.checked && root.selected-count > 1;
+                                    height: 48px;
+                                    Menu {
+                                        MenuItem {
+                                            title: multi ? "Play \{root.selected-count} songs" : "Play";
+                                            activated => { root.play-rows(i); }
+                                        }
+                                        Menu {
+                                            title: multi ? "Add \{root.selected-count} songs to playlist" : "Add to playlist";
+                                            MenuItem {
+                                                title: "New playlist";
+                                                activated => { root.new-playlist-with(i); }
+                                            }
+                                            MenuSeparator { }
+                                            for p in root.playlists: MenuItem {
+                                                title: p.name;
+                                                activated => { root.add-rows-to-playlist(i, p.id); }
+                                            }
+                                        }
+                                        MenuItem {
+                                            title: multi ? "Remove \{root.selected-count} songs from this playlist" : "Remove from this playlist";
+                                            enabled: root.page == 1;
+                                            activated => { root.remove-rows(i); }
+                                        }
+                                        MenuItem {
+                                            title: "Move up";
+                                            enabled: root.page == 1 && !multi && i > 0;
+                                            activated => { root.move-in-playlist(i, i - 1); }
+                                        }
+                                        MenuItem {
+                                            title: "Move down";
+                                            enabled: root.page == 1 && !multi && i < root.tracks.length - 1;
+                                            activated => { root.move-in-playlist(i, i + 1); }
+                                        }
+                                        MenuItem {
+                                            title: "Show in folder";
+                                            enabled: !t.missing && !multi;
+                                            activated => { root.show-in-folder(t.id); }
+                                        }
+                                        MenuItem {
+                                            title: multi ? "Delete \{root.selected-count} songs from library (all devices)" : "Delete from library (all devices)";
+                                            activated => { root.delete-rows(i); }
+                                        }
+                                    }
+                                    TrackRow {
+                                        x: 12px;
+                                        width: parent.width - 24px;
+                                        item: t;
+                                        index: i;
+                                        select(ctrl, shift) => {
+                                            list-keys.focus();
+                                            root.row-click(i, ctrl, shift);
+                                        }
+                                        toggle => {
+                                            list-keys.focus();
+                                            root.row-toggle(i);
+                                        }
+                                        play => { root.play-index(i); }
+                                    }
+                                }
+                            }
+                        }
+                        // Actions for the selected songs.
+                        if root.selected-count > 0: Rectangle {
+                            height: 52px;
+                            background: Theme.card;
+                            HorizontalLayout {
+                                padding-left: 24px;
+                                padding-right: 24px;
+                                padding-top: 10px;
+                                padding-bottom: 10px;
+                                spacing: 8px;
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.selected-count == 1 ? "1 song selected" : "\{root.selected-count} songs selected";
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
+                                Button {
+                                    text: "Play";
+                                    clicked => { root.play-rows(-1); }
+                                }
+                                add-menu := ContextMenuArea {
+                                    width: 130px;
+                                    height: 32px;
+                                    Menu {
+                                        MenuItem {
+                                            title: "New playlist";
+                                            activated => { root.new-playlist-with(-1); }
+                                        }
+                                        MenuSeparator { }
+                                        for p in root.playlists: MenuItem {
+                                            title: p.name;
+                                            activated => { root.add-rows-to-playlist(-1, p.id); }
+                                        }
+                                    }
+                                    Button {
+                                        width: 100%;
+                                        height: 100%;
+                                        text: "Add to playlist";
+                                        clicked => { add-menu.show({ x: 0px, y: self.height }); }
+                                    }
+                                }
+                                if root.page == 1: Button {
+                                    text: "Remove from playlist";
+                                    clicked => { root.remove-rows(-1); }
+                                }
+                                Button {
+                                    text: "Delete";
+                                    clicked => { root.delete-rows(-1); }
+                                }
+                                Button {
+                                    text: "Select all";
+                                    clicked => { root.select-all(); }
+                                }
+                                Button {
+                                    text: "Clear";
+                                    clicked => { root.clear-selection(); }
+                                }
+                            }
+                        }
+                    }
+
+                    // YouTube page
+                    if root.page == 2: VerticalLayout {
+                        vertical-stretch: 1;
+                        padding: 24px;
+                        spacing: 14px;
+                        Text {
+                            text: "YouTube";
                             font-size: 26px;
                             font-weight: 700;
                             color: Theme.text;
                         }
-                        if root.page == 1: LineEdit {
-                            text <=> root.current-playlist-name;
-                            font-size: 18px;
-                            accepted(t) => { root.rename-playlist(root.current-playlist-id, t); }
-                        }
                         Text {
-                            text: root.tracks.length == 1 ? "1 song" : "\{root.tracks.length} songs";
+                            text: "Search for a song or paste a video or playlist link, then pick the file type and quality. A playlist link also creates a playlist. Everything you download syncs to your phone.";
                             color: Theme.muted;
+                            wrap: word-wrap;
                         }
-                    }
-                    LineEdit {
-                        width: 220px;
-                        placeholder-text: "Search";
-                        text <=> root.search;
-                        edited(t) => { root.search-changed(t); }
-                    }
-                    Button {
-                        text: "Play all";
-                        primary: true;
-                        clicked => { root.play-all(); }
-                    }
-                    if root.page == 0: Button {
-                        text: "Import…";
-                        clicked => { root.import-files(); }
-                    }
-                    if root.page == 0: Button {
-                        text: "Rescan";
-                        clicked => { root.rescan(); }
-                    }
-                    if root.page == 1: Button {
-                        text: "Delete playlist";
-                        clicked => { root.delete-playlist(root.current-playlist-id); }
-                    }
-                }
-                if root.tracks.length == 0: Text {
-                    vertical-stretch: 1;
-                    text: root.page == 0
-                        ? "No songs yet. Import files, drop them into the library folder, download from YouTube, or sync with your phone."
-                        : "This playlist is empty. Right-click a song in the library to add it here.";
-                    color: Theme.muted;
-                    wrap: word-wrap;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                if root.tracks.length > 0: list-keys := FocusScope {
-                    vertical-stretch: 1;
-                    key-pressed(e) => {
-                        if e.modifiers.control && (e.text == "a" || e.text == "A") {
-                            root.select-all();
-                            return accept;
-                        }
-                        if e.text == Key.Delete && root.selected-count > 0 {
-                            root.delete-rows(-1);
-                            return accept;
-                        }
-                        if e.text == Key.Escape && root.selected-count > 0 {
-                            root.clear-selection();
-                            return accept;
-                        }
-                        reject
-                    }
-                    ListView {
-                        width: parent.width;
-                        height: parent.height;
-                        for t[i] in root.tracks: ContextMenuArea {
-                            property <bool> multi: t.checked && root.selected-count > 1;
-                            height: 48px;
-                            Menu {
-                                MenuItem {
-                                    title: multi ? "Play \{root.selected-count} songs" : "Play";
-                                    activated => { root.play-rows(i); }
-                                }
-                                Menu {
-                                    title: multi ? "Add \{root.selected-count} songs to playlist" : "Add to playlist";
-                                    MenuItem {
-                                        title: "New playlist";
-                                        activated => { root.new-playlist-with(i); }
-                                    }
-                                    MenuSeparator { }
-                                    for p in root.playlists: MenuItem {
-                                        title: p.name;
-                                        activated => { root.add-rows-to-playlist(i, p.id); }
-                                    }
-                                }
-                                MenuItem {
-                                    title: multi ? "Remove \{root.selected-count} songs from this playlist" : "Remove from this playlist";
-                                    enabled: root.page == 1;
-                                    activated => { root.remove-rows(i); }
-                                }
-                                MenuItem {
-                                    title: "Move up";
-                                    enabled: root.page == 1 && !multi && i > 0;
-                                    activated => { root.move-in-playlist(i, i - 1); }
-                                }
-                                MenuItem {
-                                    title: "Move down";
-                                    enabled: root.page == 1 && !multi && i < root.tracks.length - 1;
-                                    activated => { root.move-in-playlist(i, i + 1); }
-                                }
-                                MenuItem {
-                                    title: "Show in folder";
-                                    enabled: !t.missing && !multi;
-                                    activated => { root.show-in-folder(t.id); }
-                                }
-                                MenuItem {
-                                    title: multi ? "Delete \{root.selected-count} songs from library (all devices)" : "Delete from library (all devices)";
-                                    activated => { root.delete-rows(i); }
-                                }
-                            }
-                            TrackRow {
-                                x: 12px;
-                                width: parent.width - 24px;
-                                item: t;
-                                index: i;
-                                select(ctrl, shift) => {
-                                    list-keys.focus();
-                                    root.row-click(i, ctrl, shift);
-                                }
-                                toggle => {
-                                    list-keys.focus();
-                                    root.row-toggle(i);
-                                }
-                                play => { root.play-index(i); }
-                            }
-                        }
-                    }
-                }
-                // Actions for the selected songs.
-                if root.selected-count > 0: Rectangle {
-                    height: 52px;
-                    background: Theme.card;
-                    HorizontalLayout {
-                        padding-left: 24px;
-                        padding-right: 24px;
-                        padding-top: 10px;
-                        padding-bottom: 10px;
-                        spacing: 8px;
-                        Text {
-                            horizontal-stretch: 1;
-                            text: root.selected-count == 1 ? "1 song selected" : "\{root.selected-count} songs selected";
-                            color: Theme.text;
-                            vertical-alignment: center;
-                        }
-                        Button {
-                            text: "Play";
-                            clicked => { root.play-rows(-1); }
-                        }
-                        add-menu := ContextMenuArea {
-                            width: 130px;
-                            height: 32px;
-                            Menu {
-                                MenuItem {
-                                    title: "New playlist";
-                                    activated => { root.new-playlist-with(-1); }
-                                }
-                                MenuSeparator { }
-                                for p in root.playlists: MenuItem {
-                                    title: p.name;
-                                    activated => { root.add-rows-to-playlist(-1, p.id); }
-                                }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                placeholder-text: "Search YouTube, or paste a link";
+                                text <=> root.yt-query;
+                                accepted(t) => { root.yt-submit(t); }
                             }
                             Button {
-                                width: 100%;
-                                height: 100%;
-                                text: "Add to playlist";
-                                clicked => { add-menu.show({ x: 0px, y: self.height }); }
+                                text: "Search";
+                                primary: true;
+                                enabled: !root.yt-searching;
+                                clicked => { root.yt-submit(root.yt-query); }
                             }
                         }
-                        if root.page == 1: Button {
-                            text: "Remove from playlist";
-                            clicked => { root.remove-rows(-1); }
+                        if root.yt-searching: ProgressIndicator {
+                            height: 4px;
+                            indeterminate: true;
                         }
-                        Button {
-                            text: "Delete";
-                            clicked => { root.delete-rows(-1); }
+                        if root.yt-status != "": Text {
+                            text: root.yt-status;
+                            color: Theme.muted;
+                            wrap: word-wrap;
                         }
-                        Button {
-                            text: "Select all";
-                            clicked => { root.select-all(); }
-                        }
-                        Button {
-                            text: "Clear";
-                            clicked => { root.clear-selection(); }
-                        }
-                    }
-                }
-            }
-
-            // YouTube page
-            if root.page == 2: VerticalLayout {
-                vertical-stretch: 1;
-                padding: 24px;
-                spacing: 14px;
-                Text {
-                    text: "YouTube";
-                    font-size: 26px;
-                    font-weight: 700;
-                    color: Theme.text;
-                }
-                Text {
-                    text: "Search for a song or paste a video or playlist link, then pick the file type and quality. A playlist link also creates a playlist. Everything you download syncs to your phone.";
-                    color: Theme.muted;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    LineEdit {
-                        horizontal-stretch: 1;
-                        placeholder-text: "Search YouTube, or paste a link";
-                        text <=> root.yt-query;
-                        accepted(t) => { root.yt-submit(t); }
-                    }
-                    Button {
-                        text: "Search";
-                        primary: true;
-                        enabled: !root.yt-searching;
-                        clicked => { root.yt-submit(root.yt-query); }
-                    }
-                }
-                if root.yt-searching: ProgressIndicator {
-                    height: 4px;
-                    indeterminate: true;
-                }
-                if root.yt-status != "": Text {
-                    text: root.yt-status;
-                    color: Theme.muted;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    vertical-stretch: 1;
-                    spacing: 16px;
-                    if root.results.length == 0: Text {
-                        horizontal-stretch: 1;
-                        text: "Results show here, with the channel and views. Click one to choose how to save it.";
-                        color: Theme.muted;
-                        wrap: word-wrap;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    if root.results.length > 0: ListView {
-                        horizontal-stretch: 1;
-                        for r[i] in root.results: Rectangle {
-                            height: 84px;
-                            border-radius: 8px;
-                            background: rta.has-hover ? #ffffff0d : transparent;
-                            rta := TouchArea {
-                                clicked => { root.yt-open-result(i); }
+                        HorizontalLayout {
+                            vertical-stretch: 1;
+                            spacing: 16px;
+                            if root.results.length == 0: Text {
+                                horizontal-stretch: 1;
+                                text: "Results show here, with the channel and views. Click one to choose how to save it.";
+                                color: Theme.muted;
+                                wrap: word-wrap;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
                             }
-                            HorizontalLayout {
-                                padding: 8px;
-                                spacing: 14px;
-                                Rectangle {
-                                    width: 120px;
-                                    height: 68px;
-                                    border-radius: 6px;
-                                    background: Theme.card;
-                                    clip: true;
-                                    if r.has-thumb: Image {
-                                        source: r.thumb;
-                                        width: parent.width;
-                                        height: parent.height;
-                                        image-fit: cover;
+                            if root.results.length > 0: ListView {
+                                horizontal-stretch: 1;
+                                for r[i] in root.results: Rectangle {
+                                    height: 84px;
+                                    border-radius: 8px;
+                                    background: rta.has-hover ? #ffffff0d : transparent;
+                                    rta := TouchArea {
+                                        clicked => { root.yt-open-result(i); }
                                     }
-                                    if !r.has-thumb: Text {
-                                        text: "\u{E714}";
-                                        font-family: Theme.icons;
-                                        font-size: 20px;
-                                        color: Theme.muted;
+                                    HorizontalLayout {
+                                        padding: 8px;
+                                        spacing: 14px;
+                                        Rectangle {
+                                            width: 120px;
+                                            height: 68px;
+                                            border-radius: 6px;
+                                            background: Theme.card;
+                                            clip: true;
+                                            if r.has-thumb: Image {
+                                                source: r.thumb;
+                                                width: parent.width;
+                                                height: parent.height;
+                                                image-fit: cover;
+                                            }
+                                            if !r.has-thumb: Text {
+                                                text: "\u{E714}";
+                                                font-family: Theme.icons;
+                                                font-size: 20px;
+                                                color: Theme.muted;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            alignment: center;
+                                            spacing: 2px;
+                                            Text {
+                                                text: r.title;
+                                                overflow: elide;
+                                                font-weight: 600;
+                                                color: Theme.text;
+                                            }
+                                            Text {
+                                                text: r.channel;
+                                                overflow: elide;
+                                                font-size: 12px;
+                                                color: Theme.muted;
+                                            }
+                                            Text {
+                                                text: r.info;
+                                                overflow: elide;
+                                                font-size: 12px;
+                                                color: Theme.muted;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Button {
+                                                text: "Download…";
+                                                clicked => { root.yt-open-result(i); }
+                                            }
+                                        }
                                     }
                                 }
+                            }
+                            Rectangle {
+                                width: 320px;
+                                background: Theme.panel;
+                                border-radius: 10px;
                                 VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    spacing: 2px;
+                                    padding: 12px;
+                                    spacing: 6px;
                                     Text {
-                                        text: r.title;
-                                        overflow: elide;
+                                        text: "Downloads";
                                         font-weight: 600;
                                         color: Theme.text;
                                     }
-                                    Text {
-                                        text: r.channel;
-                                        overflow: elide;
-                                        font-size: 12px;
+                                    if root.downloads.length == 0: Text {
+                                        vertical-stretch: 1;
+                                        text: "Nothing downloaded yet.";
                                         color: Theme.muted;
+                                        vertical-alignment: top;
                                     }
-                                    Text {
-                                        text: r.info;
-                                        overflow: elide;
-                                        font-size: 12px;
-                                        color: Theme.muted;
-                                    }
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    Button {
-                                        text: "Download…";
-                                        clicked => { root.yt-open-result(i); }
+                                    if root.downloads.length > 0: ListView {
+                                        vertical-stretch: 1;
+                                        for d in root.downloads: Rectangle {
+                                            height: 58px;
+                                            VerticalLayout {
+                                                padding-top: 6px;
+                                                padding-bottom: 6px;
+                                                spacing: 3px;
+                                                Text {
+                                                    text: d.title;
+                                                    overflow: elide;
+                                                    color: Theme.text;
+                                                }
+                                                Text {
+                                                    text: d.status;
+                                                    font-size: 12px;
+                                                    overflow: elide;
+                                                    color: Theme.muted;
+                                                }
+                                                ProgressIndicator {
+                                                    height: 4px;
+                                                    progress: d.progress;
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    Rectangle {
-                        width: 320px;
-                        background: Theme.panel;
-                        border-radius: 10px;
-                        VerticalLayout {
-                            padding: 12px;
-                            spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 12px;
                             Text {
-                                text: "Downloads";
-                                font-weight: 600;
-                                color: Theme.text;
-                            }
-                            if root.downloads.length == 0: Text {
-                                vertical-stretch: 1;
-                                text: "Nothing downloaded yet.";
+                                text: root.ytdlp-version == "" ? "yt-dlp is downloaded the first time you use this page." : "yt-dlp \{root.ytdlp-version}";
                                 color: Theme.muted;
-                                vertical-alignment: top;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
                             }
-                            if root.downloads.length > 0: ListView {
-                                vertical-stretch: 1;
-                                for d in root.downloads: Rectangle {
-                                    height: 58px;
-                                    VerticalLayout {
-                                        padding-top: 6px;
-                                        padding-bottom: 6px;
-                                        spacing: 3px;
-                                        Text {
-                                            text: d.title;
-                                            overflow: elide;
-                                            color: Theme.text;
-                                        }
-                                        Text {
-                                            text: d.status;
-                                            font-size: 12px;
-                                            overflow: elide;
-                                            color: Theme.muted;
-                                        }
-                                        ProgressIndicator {
-                                            height: 4px;
-                                            progress: d.progress;
-                                        }
-                                    }
-                                }
+                            Button {
+                                text: "Update yt-dlp";
+                                clicked => { root.update-ytdlp(); }
                             }
                         }
                     }
-                }
-                HorizontalLayout {
-                    spacing: 12px;
-                    Text {
-                        text: root.ytdlp-version == "" ? "yt-dlp is downloaded the first time you use this page." : "yt-dlp \{root.ytdlp-version}";
-                        color: Theme.muted;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                    }
-                    Button {
-                        text: "Update yt-dlp";
-                        clicked => { root.update-ytdlp(); }
-                    }
-                }
-            }
 
-            // Sync & settings page
-            if root.page == 3: ScrollView {
-                vertical-stretch: 1;
-                VerticalLayout {
-                    padding: 24px;
-                    spacing: 16px;
-                    alignment: start;
-                    Text {
-                        text: "Sync & settings";
-                        font-size: 26px;
-                        font-weight: 700;
-                        color: Theme.text;
-                    }
-                    Card {
-                        heading: "Pair your phone";
-                        Text {
-                            text: "On your phone, open Songs;Gate, go to Sync, tap Pair and enter this code. Both devices must be on the same Wi-Fi. After that, songs and playlists stay the same on both.";
-                            color: Theme.muted;
-                            wrap: word-wrap;
-                        }
-                        HorizontalLayout {
+                    // Sync & settings page
+                    if root.page == 3: ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            padding: 24px;
                             spacing: 16px;
+                            alignment: start;
                             Text {
-                                text: root.pair-code;
-                                font-size: 40px;
+                                text: "Sync & settings";
+                                font-size: 26px;
                                 font-weight: 700;
-                                letter-spacing: 8px;
-                                color: Theme.accent;
-                            }
-                            Text {
-                                text: "changes in \{root.pair-seconds}s";
-                                color: Theme.muted;
-                                vertical-alignment: center;
-                            }
-                        }
-                        Text {
-                            text: root.hub-status;
-                            color: Theme.muted;
-                            wrap: word-wrap;
-                        }
-                    }
-                    Card {
-                        heading: "Paired devices";
-                        if root.peers.length == 0: Text {
-                            text: "No phone paired yet.";
-                            color: Theme.muted;
-                        }
-                        if root.peers.length > 0: HorizontalLayout {
-                            spacing: 12px;
-                            Text {
-                                horizontal-stretch: 1;
-                                text: "While Songs;Gate is open on your phone, it syncs changes on its own. Sync now asks it to sync right away.";
-                                color: Theme.muted;
-                                wrap: word-wrap;
-                                vertical-alignment: center;
-                            }
-                            Button {
-                                text: "Sync now";
-                                primary: true;
-                                clicked => { root.sync-now(); }
-                            }
-                        }
-                        for p in root.peers: HorizontalLayout {
-                            spacing: 12px;
-                            Text {
-                                text: p.name;
                                 color: Theme.text;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
                             }
-                            Text {
-                                text: p.online ? "Connected" : p.last-sync;
-                                color: p.online ? Theme.accent : Theme.muted;
-                                vertical-alignment: center;
-                            }
-                            Button {
-                                text: "Unpair";
-                                clicked => { root.unpair(p.id); }
-                            }
-                        }
-                    }
-                    Card {
-                        heading: "This computer";
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text {
-                                text: "Name";
-                                width: 110px;
-                                color: Theme.muted;
-                                vertical-alignment: center;
-                            }
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                text <=> root.device-name;
-                                accepted(t) => { root.save-device-name(t); }
-                            }
-                            Button {
-                                text: "Save";
-                                clicked => { root.save-device-name(root.device-name); }
-                            }
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text {
-                                text: "Library folder";
-                                width: 110px;
-                                color: Theme.muted;
-                                vertical-alignment: center;
-                            }
-                            Text {
-                                text: root.library-path;
-                                color: Theme.text;
-                                overflow: elide;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                            }
-                            Button {
-                                text: "Change…";
-                                clicked => { root.choose-library-folder(); }
-                            }
-                            Button {
-                                text: "Open";
-                                clicked => { root.open-library-folder(); }
-                            }
-                        }
-                    }
-                    Card {
-                        heading: "About";
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text {
-                                text: "Version";
-                                width: 110px;
-                                color: Theme.muted;
-                                vertical-alignment: center;
-                            }
-                            Text {
-                                text: "Songs;Gate " + root.app-version;
-                                color: Theme.text;
-                                vertical-alignment: center;
-                            }
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text {
-                                text: "Source code";
-                                width: 110px;
-                                color: Theme.muted;
-                                vertical-alignment: center;
-                            }
-                            Text {
-                                text: "github.com/Shadow-Hussein/songs-gate";
-                                color: Theme.accent;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                                TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.open-repo(); }
+                            Card {
+                                heading: "Pair your phone";
+                                Text {
+                                    text: "On your phone, open Songs;Gate, go to Sync, tap Pair and enter this code. Both devices must be on the same Wi-Fi. After that, songs and playlists stay the same on both.";
+                                    color: Theme.muted;
+                                    wrap: word-wrap;
+                                }
+                                HorizontalLayout {
+                                    spacing: 16px;
+                                    Text {
+                                        text: root.pair-code;
+                                        font-size: 40px;
+                                        font-weight: 700;
+                                        letter-spacing: 8px;
+                                        color: Theme.accent;
+                                    }
+                                    Text {
+                                        text: "changes in \{root.pair-seconds}s";
+                                        color: Theme.muted;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Text {
+                                    text: root.hub-status;
+                                    color: Theme.muted;
+                                    wrap: word-wrap;
                                 }
                             }
+                            Card {
+                                heading: "Paired devices";
+                                if root.peers.length == 0: Text {
+                                    text: "No phone paired yet.";
+                                    color: Theme.muted;
+                                }
+                                if root.peers.length > 0: HorizontalLayout {
+                                    spacing: 12px;
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: "While Songs;Gate is open on your phone, it syncs changes on its own. Sync now asks it to sync right away.";
+                                        color: Theme.muted;
+                                        wrap: word-wrap;
+                                        vertical-alignment: center;
+                                    }
+                                    Button {
+                                        text: "Sync now";
+                                        primary: true;
+                                        clicked => { root.sync-now(); }
+                                    }
+                                }
+                                for p in root.peers: HorizontalLayout {
+                                    spacing: 12px;
+                                    Text {
+                                        text: p.name;
+                                        color: Theme.text;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+                                    Text {
+                                        text: p.online ? "Connected" : p.last-sync;
+                                        color: p.online ? Theme.accent : Theme.muted;
+                                        vertical-alignment: center;
+                                    }
+                                    Button {
+                                        text: "Unpair";
+                                        clicked => { root.unpair(p.id); }
+                                    }
+                                }
+                            }
+                            Card {
+                                heading: "This computer";
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: "Name";
+                                        width: 110px;
+                                        color: Theme.muted;
+                                        vertical-alignment: center;
+                                    }
+                                    LineEdit {
+                                        horizontal-stretch: 1;
+                                        text <=> root.device-name;
+                                        accepted(t) => { root.save-device-name(t); }
+                                    }
+                                    Button {
+                                        text: "Save";
+                                        clicked => { root.save-device-name(root.device-name); }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: "Library folder";
+                                        width: 110px;
+                                        color: Theme.muted;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: root.library-path;
+                                        color: Theme.text;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+                                    Button {
+                                        text: "Change…";
+                                        clicked => { root.choose-library-folder(); }
+                                    }
+                                    Button {
+                                        text: "Open";
+                                        clicked => { root.open-library-folder(); }
+                                    }
+                                }
+                            }
+                            Card {
+                                heading: "About";
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: "Version";
+                                        width: 110px;
+                                        color: Theme.muted;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: "Songs;Gate " + root.app-version;
+                                        color: Theme.text;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: "Source code";
+                                        width: 110px;
+                                        color: Theme.muted;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: "github.com/Shadow-Hussein/songs-gate";
+                                        color: Theme.accent;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.open-repo(); }
+                                        }
+                                    }
+                                }
+                            }
+                            AboutSlint {
+                                max-height: 120px;
+                            }
                         }
                     }
-                    AboutSlint {
-                        max-height: 120px;
+
+                }
+                if root.queue-open: Rectangle {
+                    width: 340px;
+                    background: Theme.panel;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "Queue";
+                                font-size: 20px;
+                                font-weight: 700;
+                                color: Theme.text;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+                            Button {
+                                text: "Clear";
+                                enabled: root.queue-next.length > 0;
+                                clicked => { root.queue-clear(); }
+                            }
+                            IconButton {
+                                icon: "\u{E711}";
+                                icon-size: 12px;
+                                label: "Close the queue";
+                                clicked => { root.toggle-queue(); }
+                            }
+                        }
+                        if !root.queue-has-now: Text {
+                            vertical-stretch: 1;
+                            text: "Nothing is playing. Play a song or a playlist and what plays next shows here.";
+                            color: Theme.muted;
+                            wrap: word-wrap;
+                            vertical-alignment: top;
+                        }
+                        if root.queue-has-now: Text {
+                            text: "NOW PLAYING";
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: Theme.muted;
+                        }
+                        if root.queue-has-now: QueueRow {
+                            item: root.queue-now;
+                            current: true;
+                        }
+                        if root.queue-has-now: Text {
+                            text: root.queue-next.length == 0 ? "NEXT UP" : "NEXT UP · \{root.queue-next.length}";
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: Theme.muted;
+                        }
+                        if root.queue-has-now && root.queue-next.length == 0: Text {
+                            vertical-stretch: 1;
+                            text: "Nothing after this song.";
+                            color: Theme.muted;
+                            vertical-alignment: top;
+                        }
+                        if root.queue-next.length > 0: ListView {
+                            vertical-stretch: 1;
+                            for q[i] in root.queue-next: QueueRow {
+                                item: q;
+                                play => { root.queue-play(i); }
+                                remove => { root.queue-remove(i); }
+                            }
+                        }
                     }
                 }
             }
@@ -1085,9 +1340,15 @@ export component AppWindow inherits Window {
                         }
                     }
                     HorizontalLayout {
-                        width: 190px;
+                        width: 240px;
                         spacing: 8px;
                         alignment: end;
+                        IconButton {
+                            icon: "\u{EA37}";
+                            label: root.queue-open ? "Hide the queue" : "Show the queue";
+                            active: root.queue-open;
+                            clicked => { root.toggle-queue(); }
+                        }
                         Text {
                             text: "\u{E767}";
                             font-family: Theme.icons;
@@ -1266,6 +1527,24 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    if Tip.text != "": Rectangle {
+        property <length> w: tip-label.preferred-width + 16px;
+        width: self.w;
+        height: 26px;
+        x: max(4px, min(Tip.x - self.w / 2, root.width - self.w - 4px));
+        // Below the button, or above it near the bottom of the window.
+        y: Tip.bottom + 36px > root.height ? Tip.top - self.height - 6px : Tip.bottom + 6px;
+        border-radius: 4px;
+        background: #2b3038;
+        border-width: 1px;
+        border-color: Theme.line;
+        tip-label := Text {
+            text: Tip.text;
+            font-size: 12px;
+            color: Theme.text;
         }
     }
 }

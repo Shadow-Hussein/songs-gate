@@ -12,13 +12,14 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
-use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
+use songsgate_core::art::{self, Cached};
 use songsgate_core::db::Db;
 use songsgate_core::library::{self, ImportMode, ImportOutcome, MEDIA_EXTENSIONS};
 use songsgate_core::mdns::{self, ServiceDaemon};
 use songsgate_core::model::TrackRow;
 use songsgate_core::server::{self, Hub};
-use songsgate_core::youtube::{Choice, Hit};
+use songsgate_core::youtube::{self, Choice, Hit};
 use songsgate_core::{DEFAULT_PORT, now_ms};
 
 use crate::player::{Cmd, Load, Player};
@@ -51,6 +52,8 @@ const DETAIL_WORKERS: usize = 4;
 
 struct Paths {
     covers: PathBuf,
+    /// Small cover art for song lists.
+    art: PathBuf,
     downloads: PathBuf,
     thumbs: PathBuf,
 }
@@ -85,7 +88,22 @@ struct State {
     pending: Option<(String, Probe)>,
     /// What to do if the user confirms the question on screen.
     confirm: Option<OnYes>,
+    /// For each row of the queue's "next up" list, its position in the play order.
+    queue_rows: Vec<usize>,
+    /// Thumbnails made so far (`None`: the song has no cover art), and those being made.
+    thumbs: HashMap<String, Option<slint::Image>>,
+    thumbs_pending: HashSet<String>,
 }
+
+/// A song whose list thumbnail is wanted.
+struct ThumbJob {
+    id: String,
+    path: Option<PathBuf>,
+    file_name: String,
+}
+
+/// A finished thumbnail job: `None` when it can't be known yet (the file hasn't synced).
+type ThumbDone = (String, Option<Option<SharedPixelBuffer<Rgba8Pixel>>>);
 
 struct App {
     ui: slint::Weak<AppWindow>,
@@ -98,6 +116,7 @@ struct App {
     yt_lock: Arc<tokio::sync::Mutex<()>>,
     paths: Paths,
     tracks: Rc<VecModel<TrackItem>>,
+    queue_next: Rc<VecModel<TrackItem>>,
     downloads: Rc<VecModel<DownloadItem>>,
     results: Rc<VecModel<ResultItem>>,
     mdns: RefCell<Option<ServiceDaemon>>,
@@ -156,8 +175,14 @@ fn main() -> anyhow::Result<()> {
         Some(h) => h.join("data"),
         None => dirs::data_local_dir().unwrap_or_else(|| PathBuf::from(".")).join("SongsGate"),
     };
-    let paths = Paths { covers: data.join("covers"), downloads: data.join("downloads"), thumbs: data.join("thumbs") };
+    let paths = Paths {
+        covers: data.join("covers"),
+        art: data.join("art"),
+        downloads: data.join("downloads"),
+        thumbs: data.join("thumbs"),
+    };
     std::fs::create_dir_all(&paths.covers)?;
+    std::fs::create_dir_all(&paths.art)?;
     std::fs::create_dir_all(&paths.thumbs)?;
 
     let db = Db::open(&data.join("library.db"))?;
@@ -180,9 +205,11 @@ fn main() -> anyhow::Result<()> {
     let hub = Arc::new(Hub::new(db.clone(), root.clone(), || post(|a| a.refresh_all())));
     let ui = AppWindow::new()?;
     let tracks = Rc::new(VecModel::<TrackItem>::default());
+    let queue_next = Rc::new(VecModel::<TrackItem>::default());
     let downloads = Rc::new(VecModel::<DownloadItem>::default());
     let results = Rc::new(VecModel::<ResultItem>::default());
     ui.set_tracks(ModelRc::from(tracks.clone()));
+    ui.set_queue_next(ModelRc::from(queue_next.clone()));
     ui.set_downloads(ModelRc::from(downloads.clone()));
     ui.set_results(ModelRc::from(results.clone()));
     ui.set_volume(volume);
@@ -206,6 +233,7 @@ fn main() -> anyhow::Result<()> {
         yt_lock: Arc::new(tokio::sync::Mutex::new(())),
         paths,
         tracks,
+        queue_next,
         downloads,
         results,
         mdns: RefCell::new(None),
@@ -247,6 +275,21 @@ fn wire(ui: &AppWindow) {
     ui.on_set_volume(|v| with_app(|a| a.player.send(Cmd::Volume(v as f64))));
     ui.on_toggle_shuffle(|| with_app(|a| a.toggle_shuffle()));
     ui.on_cycle_repeat(|| with_app(|a| a.cycle_repeat()));
+    ui.on_toggle_queue(|| {
+        with_app(|a| {
+            let ui = a.ui();
+            ui.set_queue_open(!ui.get_queue_open());
+            a.refresh_queue();
+        })
+    });
+    ui.on_queue_play(|i| with_app(|a| a.queue_play(i as usize)));
+    ui.on_queue_remove(|i| with_app(|a| a.queue_remove(i as usize)));
+    ui.on_queue_clear(|| {
+        with_app(|a| {
+            a.state.borrow_mut().queue.clear();
+            a.refresh_queue();
+        })
+    });
     ui.on_search_changed(|_| with_app(|a| a.refresh_view()));
     ui.on_show_library(|| with_app(|a| a.show_library()));
     ui.on_show_playlist(|id| with_app(|a| a.show_playlist(&id)));
@@ -380,6 +423,7 @@ impl App {
     fn refresh_all(&self) {
         self.refresh_playlists();
         self.refresh_view();
+        self.refresh_queue();
         self.refresh_peers();
         self.ui().set_library_path(self.root.read().unwrap().to_string_lossy().to_string().into());
     }
@@ -433,10 +477,10 @@ impl App {
                     || [&r.track.title, &r.track.artist, &r.track.album].iter().any(|f| f.to_lowercase().contains(&search))
             })
             .collect();
-        let now = self.state.borrow().now.clone();
         let mut ids = vec![];
         let mut pl = vec![];
         let mut items = vec![];
+        let mut shown = vec![];
         for (k, r) in rows.iter().enumerate() {
             if !keep[k] {
                 continue;
@@ -445,17 +489,10 @@ impl App {
             if let Some(&p) = pl_index.get(k) {
                 pl.push(p);
             }
-            items.push(TrackItem {
-                id: r.track.id.clone().into(),
-                title: r.track.title.clone().into(),
-                artist: r.track.artist.clone().into(),
-                album: r.track.album.clone().into(),
-                duration: if r.track.duration_ms > 0 { fmt_ms(r.track.duration_ms) } else { String::new() }.into(),
-                missing: r.path.is_none(),
-                playing: now.as_deref() == Some(r.track.id.as_str()),
-                checked: false,
-            });
+            items.push(self.track_item(r));
+            shown.push(r);
         }
+        self.want_thumbs(shown);
         let count = {
             let mut st = self.state.borrow_mut();
             // Songs hidden by the search or gone after a sync drop out of the selection.
@@ -473,6 +510,135 @@ impl App {
         };
         self.tracks.set_vec(items);
         self.ui().set_selected_count(count as i32);
+    }
+
+    fn track_item(&self, r: &TrackRow) -> TrackItem {
+        let st = self.state.borrow();
+        let thumb = st.thumbs.get(&r.track.id).cloned().flatten();
+        TrackItem {
+            id: r.track.id.clone().into(),
+            title: r.track.title.clone().into(),
+            artist: r.track.artist.clone().into(),
+            album: r.track.album.clone().into(),
+            duration: if r.track.duration_ms > 0 { fmt_ms(r.track.duration_ms) } else { String::new() }.into(),
+            missing: r.path.is_none(),
+            playing: st.now.as_deref() == Some(r.track.id.as_str()),
+            checked: false,
+            has_thumb: thumb.is_some(),
+            thumb: thumb.unwrap_or_default(),
+        }
+    }
+
+    // ---------- thumbnails ----------
+
+    /// Makes the list thumbnails of `rows` that aren't known yet, in the background and in order.
+    fn want_thumbs<'a>(&self, rows: impl IntoIterator<Item = &'a TrackRow>) {
+        let jobs: Vec<ThumbJob> = {
+            let mut st = self.state.borrow_mut();
+            let st = &mut *st;
+            rows.into_iter()
+                .filter(|r| !st.thumbs.contains_key(&r.track.id) && st.thumbs_pending.insert(r.track.id.clone()))
+                .map(|r| ThumbJob { id: r.track.id.clone(), path: r.path.clone().map(PathBuf::from), file_name: r.track.file_name.clone() })
+                .collect()
+        };
+        if jobs.is_empty() {
+            return;
+        }
+        let dir = self.paths.art.clone();
+        self.rt.spawn(async move {
+            let mut done: Vec<ThumbDone> = vec![];
+            let mut flushed = std::time::Instant::now();
+            for job in jobs {
+                let id = job.id.clone();
+                let img = make_thumb(dir.clone(), job).await;
+                done.push((id, img.map(|i| i.map(|i| SharedPixelBuffer::clone_from_slice(i.as_raw(), i.width(), i.height())))));
+                // Show what's ready a few times a second rather than row by row.
+                if flushed.elapsed() > Duration::from_millis(150) {
+                    let batch = std::mem::take(&mut done);
+                    post(move |a| a.set_thumbs(batch));
+                    flushed = std::time::Instant::now();
+                }
+            }
+            post(move |a| a.set_thumbs(done));
+        });
+    }
+
+    fn set_thumbs(&self, batch: Vec<ThumbDone>) {
+        let mut found: HashMap<String, slint::Image> = HashMap::new();
+        {
+            let mut st = self.state.borrow_mut();
+            for (id, img) in batch {
+                st.thumbs_pending.remove(&id);
+                if let Some(img) = img {
+                    let img = img.map(slint::Image::from_rgba8);
+                    if let Some(i) = &img {
+                        found.insert(id.clone(), i.clone());
+                    }
+                    st.thumbs.insert(id, img);
+                }
+            }
+        }
+        if found.is_empty() {
+            return;
+        }
+        for model in [&self.tracks, &self.queue_next] {
+            for i in 0..model.row_count() {
+                let mut row = model.row_data(i).unwrap();
+                if let (false, Some(img)) = (row.has_thumb, found.get(row.id.as_str())) {
+                    row.thumb = img.clone();
+                    row.has_thumb = true;
+                    model.set_row_data(i, row);
+                }
+            }
+        }
+        let ui = self.ui();
+        let mut now = ui.get_queue_now();
+        if let (false, Some(img)) = (now.has_thumb, found.get(now.id.as_str())) {
+            now.thumb = img.clone();
+            now.has_thumb = true;
+            ui.set_queue_now(now);
+        }
+        // Songs without embedded art (such as YouTube downloads made on the phone) get theirs here.
+        let playing = self.state.borrow().now.clone();
+        if let (false, Some(img)) = (ui.get_np_has_cover(), playing.and_then(|id| found.get(&id))) {
+            ui.set_np_cover(img.clone());
+            ui.set_np_has_cover(true);
+        }
+    }
+
+    // ---------- queue ----------
+
+    /// Fills the queue panel, while it is open.
+    fn refresh_queue(&self) {
+        let ui = self.ui();
+        if !ui.get_queue_open() {
+            return;
+        }
+        let (order, pos) = self.state.borrow().queue.in_order();
+        let all: HashMap<String, TrackRow> =
+            self.db.lock().unwrap().tracks().unwrap_or_default().into_iter().map(|r| (r.track.id.clone(), r)).collect();
+        let playing = self.state.borrow().now.is_some();
+        let current = order.get(pos).and_then(|id| all.get(id)).filter(|_| playing);
+        let next: Vec<(usize, &TrackRow)> =
+            order.iter().enumerate().skip(pos + 1).filter_map(|(k, id)| all.get(id).map(|r| (k, r))).collect();
+        ui.set_queue_has_now(current.is_some());
+        ui.set_queue_now(current.map(|r| self.track_item(r)).unwrap_or_default());
+        self.queue_next.set_vec(next.iter().map(|(_, r)| self.track_item(r)).collect::<Vec<_>>());
+        self.state.borrow_mut().queue_rows = next.iter().map(|(k, _)| *k).collect();
+        self.want_thumbs(current.into_iter().chain(next.iter().map(|(_, r)| *r)));
+    }
+
+    fn queue_play(&self, row: usize) {
+        let Some(at) = self.state.borrow().queue_rows.get(row).copied() else { return };
+        if self.state.borrow_mut().queue.jump(at).is_some() {
+            self.play_current_or_skip();
+        }
+    }
+
+    fn queue_remove(&self, row: usize) {
+        let Some(at) = self.state.borrow().queue_rows.get(row).copied() else { return };
+        self.state.borrow_mut().queue.remove(at);
+        self.refresh_queue();
     }
 
     // ---------- selection ----------
@@ -682,7 +848,8 @@ impl App {
         let ui = self.ui();
         ui.set_np_title(row.track.title.into());
         ui.set_np_artist(row.track.artist.into());
-        match cover.and_then(|c| slint::Image::load_from_path(&c).ok()) {
+        let thumb = self.state.borrow().thumbs.get(id).cloned().flatten();
+        match cover.and_then(|c| slint::Image::load_from_path(&c).ok()).or(thumb) {
             Some(img) => {
                 ui.set_np_cover(img);
                 ui.set_np_has_cover(true);
@@ -690,6 +857,7 @@ impl App {
             None => ui.set_np_has_cover(false),
         }
         self.mark_playing();
+        self.refresh_queue();
         true
     }
 
@@ -742,6 +910,7 @@ impl App {
             on
         };
         self.ui().set_shuffle(on);
+        self.refresh_queue();
     }
 
     fn cycle_repeat(&self) {
@@ -1525,6 +1694,46 @@ impl App {
                 a.load_ytdlp_version();
             });
         });
+    }
+}
+
+/// The list thumbnail of a song: from the disk cache, its cover art, or for a YouTube
+/// download without art, the video's thumbnail. `None` when it can't be known yet.
+async fn make_thumb(dir: PathBuf, job: ThumbJob) -> Option<Option<art::RgbaImage>> {
+    enum Step {
+        Done(Option<art::RgbaImage>),
+        Fetch(String),
+        NotYet,
+    }
+    let here = job.path.as_ref().is_some_and(|p| p.exists());
+    let step = {
+        let dir = dir.clone();
+        let (id, path, file_name) = (job.id.clone(), job.path.clone(), job.file_name.clone());
+        tokio::task::spawn_blocking(move || match art::cached(&dir, &id) {
+            Cached::Image(img) => Step::Done(Some(img)),
+            Cached::NoArt => Step::Done(None),
+            Cached::Unknown => {
+                if let Some(cover) = path.filter(|_| here).and_then(|p| library::cover_art(&p)) {
+                    return Step::Done(art::store(&dir, &id, Some(&cover)));
+                }
+                match youtube::file_video_id(&file_name) {
+                    Some(v) => Step::Fetch(youtube::thumbnail_url(v)),
+                    None if here => Step::Done(art::store(&dir, &id, None)),
+                    None => Step::NotYet,
+                }
+            }
+        })
+        .await
+        .ok()?
+    };
+    match step {
+        Step::Done(img) => Some(img),
+        Step::NotYet => None,
+        Step::Fetch(url) => match ytdlp::fetch(&url).await {
+            Ok(bytes) => tokio::task::spawn_blocking(move || art::store(&dir, &job.id, Some(&bytes))).await.ok(),
+            // Offline: no thumbnail this time, and no note on disk, so it's tried again next run.
+            Err(_) => Some(None),
+        },
     }
 }
 

@@ -45,6 +45,45 @@ impl Queue {
         self.ids.len()
     }
 
+    /// The ids in the order they play, and the position of the current one.
+    pub fn in_order(&self) -> (Vec<String>, usize) {
+        (self.order.iter().map(|&i| self.ids[i].clone()).collect(), self.pos)
+    }
+
+    /// Makes the song at play position `at` the current one.
+    pub fn jump(&mut self, at: usize) -> Option<String> {
+        if at >= self.order.len() {
+            return None;
+        }
+        self.pos = at;
+        self.current().map(str::to_string)
+    }
+
+    /// Takes the song at play position `at` out of the queue. The current song stays.
+    pub fn remove(&mut self, at: usize) {
+        if at >= self.order.len() || at == self.pos {
+            return;
+        }
+        let k = self.order.remove(at);
+        self.ids.remove(k);
+        for i in &mut self.order {
+            if *i > k {
+                *i -= 1;
+            }
+        }
+        if at < self.pos {
+            self.pos -= 1;
+        }
+    }
+
+    /// Empties the queue except for the current song, which plays to its end.
+    pub fn clear(&mut self) {
+        let cur = self.current().map(str::to_string);
+        self.ids = cur.into_iter().collect();
+        self.order = (0..self.ids.len()).collect();
+        self.pos = 0;
+    }
+
     /// Moves forward. `auto` is true when the track ended by itself (repeat-one replays it).
     pub fn next(&mut self, auto: bool) -> Option<String> {
         if self.ids.is_empty() {
@@ -165,6 +204,41 @@ mod tests {
         q.repeat = Repeat::All;
         assert_eq!(q.next(true).as_deref(), Some("1"));
         assert_eq!(q.next(true).as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn jump_remove_and_clear() {
+        let mut q = Queue::default();
+        q.set(ids(5), 2);
+        q.remove(2);
+        assert_eq!(q.current(), Some("2"), "the current song can't be removed");
+        q.remove(0);
+        assert_eq!(q.in_order(), (vec!["1".into(), "2".into(), "3".into(), "4".into()], 1));
+        q.remove(3);
+        assert_eq!(q.in_order().0, vec!["1", "2", "3"]);
+        assert_eq!(q.jump(2).as_deref(), Some("3"));
+        assert_eq!(q.next(true), None);
+        q.clear();
+        assert_eq!(q.in_order(), (vec!["3".into()], 0));
+        assert_eq!(q.next(true), None);
+        let mut empty = Queue::default();
+        empty.clear();
+        assert_eq!(empty.current(), None);
+    }
+
+    #[test]
+    fn remove_keeps_shuffled_order() {
+        let mut q = Queue::default();
+        q.set(ids(8), 3);
+        q.set_shuffle(true);
+        let (before, _) = q.in_order();
+        q.jump(4);
+        q.remove(2);
+        let (after, pos) = q.in_order();
+        let mut expected = before.clone();
+        expected.remove(2);
+        assert_eq!(after, expected);
+        assert_eq!(after[pos], before[4]);
     }
 
     #[test]

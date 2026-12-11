@@ -96,4 +96,14 @@ class FormatsTest {
         assertTrue(p.any { it.video && it.ext == "mp4" })
         assertTrue(p.all { it.size == null })
     }
+
+    @Test
+    fun findsTheVideoIdInFileNames() {
+        val cases = vectors.getJSONArray("file_ids")
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val want = if (c.isNull("id")) null else c.getString("id")
+            assertEquals(c.getString("file"), want, Formats.fileVideoId(c.getString("file")))
+        }
+    }
 }
