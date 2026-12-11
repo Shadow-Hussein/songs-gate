@@ -55,7 +55,20 @@ cd android
 .\gradlew test assembleRelease
 ```
 
-The APK is `android\app\build\outputs\apk\release\app-release.apk`. It is signed with the debug key, which is fine for installing on your own phone; use your own key before publishing it anywhere.
+The APK is `android\app\build\outputs\apk\release\app-release.apk`.
+
+Every release must be signed with the same key, or Android refuses to install it over the app already on the phone. Release builds use the key in `android\signing\` (`release.jks` and `keystore.properties`), which git ignores so it never reaches the repo. Without that folder, release builds fall back to the debug key, which can't update a phone that has a real release installed. **Back up the `signing` folder somewhere safe**: if it is lost, the next version can only be installed after uninstalling the app.
+
+### Publishing a release
+
+Push a version tag and the [Release workflow](.github/workflows/release.yml) builds both apps, signs the APK, and publishes them on the repo's Releases page:
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The tag sets the version of both apps. Use a higher version each time, since Android only installs updates whose version is higher. CI gets the signing key from four repository secrets: `SONGSGATE_KEYSTORE_BASE64` (the `.jks` file in base64), `SONGSGATE_KEYSTORE_PASSWORD`, `SONGSGATE_KEY_ALIAS` and `SONGSGATE_KEY_PASSWORD`.
 
 ### Testing sync on one PC
 

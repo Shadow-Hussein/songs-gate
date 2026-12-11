@@ -20,3 +20,6 @@ android/.kotlin/
 # OS
 Thumbs.db
 .DS_Store
+
+# Android release signing key (kept out of git; CI gets it from repository secrets)
+android/signing/

@@ -1,7 +1,25 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// The version comes from the release tag (-Psongsgate.version=1.2.3). versionCode must grow with
+// every release for Android to install it as an update: 1.2.3 becomes 10203.
+val appVersion = (findProperty("songsgate.version") as String?)?.removePrefix("v") ?: "0.1.1"
+val appVersionCode = appVersion.split(".").map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+    .let { (it + listOf(0, 0, 0)).take(3) }
+    .let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
+
+// Release signing key: android/signing/keystore.properties on this PC (not in git), or the
+// SONGSGATE_KEYSTORE* environment variables in CI. Without either, release builds use the debug key.
+val signingProps = Properties().apply {
+    rootProject.file("signing/keystore.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+val keystoreFile: File? = signingProps.getProperty("storeFile")?.let { rootProject.file("signing/$it") }
+    ?: System.getenv("SONGSGATE_KEYSTORE")?.let { file(it) }
+fun signingValue(prop: String, env: String): String? = signingProps.getProperty(prop) ?: System.getenv(env)
 
 android {
     namespace = "com.songsgate.player"
@@ -11,10 +29,21 @@ android {
         applicationId = "com.songsgate.player"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersion
         // Phones (arm64) and the emulator (x86_64). yt-dlp's bundled Python is per ABI.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    signingConfigs {
+        if (keystoreFile?.isFile == true) {
+            create("release") {
+                storeFile = keystoreFile
+                storePassword = signingValue("storePassword", "SONGSGATE_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "SONGSGATE_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "SONGSGATE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -22,8 +51,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Personal app: sign release builds with the debug key so they install directly.
-            signingConfig = signingConfigs.getByName("debug")
+            // The same key must sign every release, or Android refuses to update the installed app.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
