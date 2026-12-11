@@ -1,9 +1,14 @@
 package com.songsgate.player.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import com.songsgate.player.sync.SyncStore
 import kotlinx.coroutines.Dispatchers
@@ -11,16 +16,28 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 
-/** The phone's songs and playlists: files in the app's music folder plus the database. */
+/** The phone's songs and playlists: files in the library folder plus the database. */
 class Library(private val context: Context, val db: Db) : SyncStore {
 
-    val dir: File = File(
+    /** The app's own folder: needs no permission, but other apps can't see it and uninstalling deletes it. */
+    val defaultDir: File = File(
         context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: File(context.filesDir, "music"),
         "SongsGate",
     ).apply { mkdirs() }
+
+    /** Where synced and downloaded songs are saved: [defaultDir] or a folder the user chose. */
+    @Volatile
+    var dir: File = (db.meta(KEY_DIR)?.let { File(it) } ?: defaultDir).also { it.mkdirs() }
+        private set
+
+    private val _dirPath = MutableStateFlow(dir.absolutePath)
+    val dirPath: StateFlow<String> = _dirPath
+
+    val usesOwnDir: Boolean get() = isAppPrivate(dir)
 
     private val partDir = File(context.cacheDir, "parts").apply { mkdirs() }
 
@@ -38,13 +55,61 @@ class Library(private val context: Context, val db: Db) : SyncStore {
 
     // ---------- files ----------
 
+    private fun isAppPrivate(f: File): Boolean =
+        listOfNotNull(context.getExternalFilesDir(null)?.parentFile, context.filesDir.parentFile)
+            .any { f.absolutePath.startsWith(it.absolutePath) }
+
+    /** Whether the app may read and write [f]: always for its own folder, otherwise with storage access. */
+    fun hasAccess(f: File = dir): Boolean = isAppPrivate(f) || hasStorageAccess(context)
+
+    /**
+     * Saves songs in [target] from now on, or in the app's own folder when null. With [move], songs
+     * already in the old folder go along. Media files already in [target] join the library.
+     * Returns how many files were moved.
+     */
+    suspend fun changeDir(target: File?, move: Boolean): Int = withContext(Dispatchers.IO) {
+        val newDir = target ?: defaultDir
+        newDir.mkdirs()
+        if (!newDir.isDirectory || !newDir.canWrite()) throw IOException("Can't save files in ${newDir.path}")
+        val oldPrefix = dir.absolutePath + File.separator
+        val newPrefix = newDir.absolutePath + File.separator
+        var moved = 0
+        if (move) {
+            for ((id, path) in db.knownPaths()) {
+                val f = File(path)
+                if (!f.exists() || !f.absolutePath.startsWith(oldPrefix) || f.absolutePath.startsWith(newPrefix)) continue
+                val dest = uniqueFile(newDir, f.name)
+                moveFile(f, dest)
+                db.setTrackPath(id, dest.absolutePath)
+                announce(f)
+                announce(dest)
+                moved++
+            }
+        }
+        db.setMeta(KEY_DIR, if (target == null) null else newDir.absolutePath)
+        dir = newDir
+        _dirPath.value = newDir.absolutePath
+        rescan()
+        moved
+    }
+
+    /** Lets other apps (and the phone's own media list) see a file added to or removed from a shared folder. */
+    private fun announce(f: File) {
+        if (!isAppPrivate(f)) MediaScannerConnection.scanFile(context, arrayOf(f.absolutePath), null, null)
+    }
+
     /** Matches the database with the folder: tracks whose file vanished become "not downloaded". */
     suspend fun rescan() = withContext(Dispatchers.IO) {
+        // Without storage access every file looks gone; leave the library alone until access is back.
+        if (!hasAccess()) {
+            refresh()
+            return@withContext
+        }
         val known = mutableSetOf<String>()
         for ((id, path) in db.knownPaths()) {
             if (File(path).exists()) known += File(path).absolutePath else db.setTrackPath(id, null)
         }
-        dir.listFiles()?.filter { it.isFile && it.absolutePath !in known && isMedia(it.name) }?.forEach { f ->
+        mediaFiles(dir).filter { it.absolutePath !in known }.forEach { f ->
             runCatching {
                 val (id, size) = hashFile(f)
                 db.addLocalTrack(trackFor(id, f, size, readMeta(f)), f.absolutePath)
@@ -91,6 +156,7 @@ class Library(private val context: Context, val db: Db) : SyncStore {
         moveFile(tmp, dest)
         val m = meta ?: readMeta(dest)
         db.addLocalTrack(trackFor(id, dest, size, m), dest.absolutePath)
+        announce(dest)
         return true
     }
 
@@ -126,7 +192,7 @@ class Library(private val context: Context, val db: Db) : SyncStore {
     // ---------- edits ----------
 
     fun deleteTrack(id: String) {
-        db.deleteTrack(id)?.let { File(it).delete() }
+        db.deleteTrack(id)?.let { File(it).delete(); announce(File(it)) }
         refresh()
     }
 
@@ -177,7 +243,7 @@ class Library(private val context: Context, val db: Db) : SyncStore {
 
     override fun applyRemote(changes: ChangeSet): Int {
         val applied = db.applyRemote(changes)
-        applied.removedPaths.forEach { File(it).delete() }
+        applied.removedPaths.forEach { File(it).delete(); announce(File(it)) }
         if (applied.count > 0) refresh()
         return applied.count
     }
@@ -198,11 +264,36 @@ class Library(private val context: Context, val db: Db) : SyncStore {
         val dest = uniqueFile(dir, track.fileName)
         moveFile(part, dest)
         db.setTrackPath(track.id, dest.absolutePath)
+        announce(dest)
         refresh()
         return true
     }
 
     companion object {
+        private const val KEY_DIR = "library_dir"
+
+        /** Storage access for folders outside the app's own: "All files access" on Android 11 and newer. */
+        fun hasStorageAccess(context: Context): Boolean =
+            if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+            else context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+        /** The folder behind a folder picked with the system picker, when it is on the phone or an SD card. */
+        fun folderFor(tree: Uri): File? {
+            val docId = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: return null
+            if (docId.startsWith("raw:")) return File(docId.removePrefix("raw:"))
+            val volume = docId.substringBefore(':', "")
+            if (volume.isEmpty()) return null
+            val rel = docId.substringAfter(':', "")
+            val base = if (volume.equals("primary", ignoreCase = true)) Environment.getExternalStorageDirectory()
+            else File("/storage/$volume")
+            return if (rel.isEmpty()) base else File(base, rel)
+        }
+
+        /** Media files in [root] and its folders, skipping hidden ones and Android's app data. */
+        fun mediaFiles(root: File): Sequence<File> = root.walkTopDown()
+            .onEnter { it == root || (!it.name.startsWith(".") && it.name != "Android") }
+            .filter { it.isFile && isMedia(it.name) }
+
         val MEDIA_EXTENSIONS = setOf(
             "mp3", "m4a", "aac", "flac", "wav", "ogg", "oga", "opus", "wma", "aiff", "aif", "alac",
             "mp4", "m4v", "mkv", "webm", "mov", "avi", "wmv", "3gp",

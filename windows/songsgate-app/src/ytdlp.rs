@@ -5,10 +5,15 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use anyhow::{Context, Result, anyhow, bail};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use songsgate_core::youtube::{self, Choice, Hit};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 
 const DOWNLOAD_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
+/// yt-dlp's own ffmpeg build. The "shared" one is the smallest download (about 90 MB) that can encode mp3.
+const FFMPEG_URL: &str =
+    "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl-shared.zip";
+const SEARCH_RESULTS: usize = 20;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Clone, Debug)]
@@ -25,11 +30,14 @@ pub struct Probe {
     pub title: String,
     pub is_playlist: bool,
     pub entries: Vec<Entry>,
+    /// File types and qualities to offer: with sizes for one video, general ones for a playlist.
+    pub choices: Vec<Choice>,
 }
 
 #[derive(Clone)]
 pub struct YtDlp {
     pub exe: PathBuf,
+    ffmpeg_dir: PathBuf,
 }
 
 fn on_path(name: &str) -> bool {
@@ -40,7 +48,43 @@ fn on_path(name: &str) -> bool {
 
 impl YtDlp {
     pub fn new(bin_dir: &Path) -> Self {
-        YtDlp { exe: bin_dir.join("yt-dlp.exe") }
+        YtDlp { exe: bin_dir.join("yt-dlp.exe"), ffmpeg_dir: bin_dir.join("ffmpeg") }
+    }
+
+    fn own_ffmpeg(&self) -> bool {
+        self.ffmpeg_dir.join("ffmpeg.exe").is_file()
+    }
+
+    pub fn has_ffmpeg(&self) -> bool {
+        self.own_ffmpeg() || on_path("ffmpeg")
+    }
+
+    /// Fetches ffmpeg, which merging video with audio and converting to mp3 need. `progress` gets 0..1.
+    pub async fn ensure_ffmpeg(&self, progress: impl Fn(f32)) -> Result<()> {
+        if self.has_ffmpeg() {
+            return Ok(());
+        }
+        let parent = self.ffmpeg_dir.parent().context("no bin folder")?.to_path_buf();
+        tokio::fs::create_dir_all(&parent).await?;
+        let zip_path = parent.join("ffmpeg.zip.part");
+        let mut resp = http()?.get(FFMPEG_URL).send().await?.error_for_status()?;
+        let total = resp.content_length().unwrap_or(0);
+        let mut file = tokio::fs::File::create(&zip_path).await?;
+        let mut done = 0u64;
+        while let Some(chunk) = resp.chunk().await? {
+            file.write_all(&chunk).await?;
+            done += chunk.len() as u64;
+            if total > 0 {
+                progress(done as f32 / total as f32);
+            }
+        }
+        file.flush().await?;
+        drop(file);
+        let dir = self.ffmpeg_dir.clone();
+        let zp = zip_path.clone();
+        tokio::task::spawn_blocking(move || extract_ffmpeg(&zp, &dir)).await??;
+        let _ = tokio::fs::remove_file(&zip_path).await;
+        Ok(())
     }
 
     pub fn installed(&self) -> bool {
@@ -51,9 +95,7 @@ impl YtDlp {
         if let Some(dir) = self.exe.parent() {
             tokio::fs::create_dir_all(dir).await?;
         }
-        let bytes = reqwest::Client::builder()
-            .user_agent("songs-gate")
-            .build()?
+        let bytes = http()?
             .get(DOWNLOAD_URL)
             .send()
             .await?
@@ -82,6 +124,9 @@ impl YtDlp {
             .kill_on_drop(true);
         // Without this, yt-dlp writes titles and paths in the Windows code page when piped.
         c.args(["--encoding", "utf-8"]);
+        if self.own_ffmpeg() {
+            c.arg("--ffmpeg-location").arg(&self.ffmpeg_dir);
+        }
         // YouTube needs a JavaScript runtime. yt-dlp looks for Deno by itself; allow Node too.
         if on_path("node") && !on_path("deno") {
             c.args(["--js-runtimes", "node"]);
@@ -115,20 +160,50 @@ impl YtDlp {
         Ok(parse_probe(&v, url))
     }
 
-    /// Downloads one video's audio into `dir` and returns the file. `progress` gets 0..1.
-    pub async fn download(&self, url: &str, dir: &Path, progress: impl Fn(f32)) -> Result<PathBuf> {
+    /// Searches YouTube for videos.
+    pub async fn search(&self, query: &str) -> Result<Vec<Hit>> {
+        self.ensure().await?;
+        let out = self
+            .command()
+            .args(["-J", "--flat-playlist", "--no-warnings"])
+            .arg(format!("ytsearch{SEARCH_RESULTS}:{query}"))
+            .output()
+            .await?;
+        if !out.status.success() {
+            bail!("{}", last_error(&out.stderr));
+        }
+        let v: serde_json::Value = serde_json::from_slice(&out.stdout).context("unexpected yt-dlp output")?;
+        Ok(youtube::parse_search(&v))
+    }
+
+    /// Looks up the channel and views of `urls`, calling `found` as each one comes in.
+    pub async fn details(&self, urls: &[String], found: impl Fn(String, String, Option<u64>)) -> Result<()> {
+        let mut c = self.command();
+        c.args(["--skip-download", "--ignore-no-formats-error", "--no-warnings", "-O", youtube::DETAILS_TEMPLATE]).args(urls);
+        let mut child = c.spawn().context("could not start yt-dlp")?;
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).split(b'\n');
+        while let Some(raw) = lines.next_segment().await? {
+            if let Some((id, channel, views)) = youtube::parse_details(&String::from_utf8_lossy(&raw)) {
+                found(id, channel, views);
+            }
+        }
+        child.wait().await?;
+        Ok(())
+    }
+
+    /// Downloads one video into `dir` as `choice` says and returns the file. `progress` gets 0..1.
+    pub async fn download(&self, url: &str, dir: &Path, choice: &Choice, progress: impl Fn(f32)) -> Result<PathBuf> {
         self.ensure().await?;
         tokio::fs::create_dir_all(dir).await?;
         let template = dir.join("%(title).120B [%(id)s].%(ext)s");
         let mut c = self.command();
-        c.args(["-f", "bestaudio[ext=m4a]/bestaudio/best", "--no-playlist", "--newline", "--color", "never"])
+        c.args(["-f", choice.format.as_str(), "--no-playlist", "--newline", "--color", "never"])
+            .args(&choice.args)
             .args(["--progress", "--progress-template", "download:[sg] %(progress._percent_str)s"])
             .args(["--print", "after_move:filepath", "--no-warnings", "-o"])
             .arg(&template);
-        if on_path("ffmpeg") {
-            // With ffmpeg: keep audio only as m4a, with tags and cover art inside the file.
-            c.args(["-x", "--audio-format", "m4a", "--embed-metadata", "--embed-thumbnail"])
-                .args(["--convert-thumbnails", "jpg"]);
+        if self.has_ffmpeg() {
+            c.args(ffmpeg_extras(choice));
         }
         c.arg(url);
         let mut child = c.spawn().context("could not start yt-dlp")?;
@@ -162,6 +237,57 @@ impl YtDlp {
             _ => Err(anyhow!("{}", last_error(errs.join("\n").as_bytes()))),
         }
     }
+}
+
+fn http() -> Result<reqwest::Client> {
+    Ok(reqwest::Client::builder().user_agent("songs-gate").build()?)
+}
+
+/// Saves `url` (a thumbnail) to `dest`.
+pub async fn fetch_to(url: &str, dest: &Path) -> Result<()> {
+    let bytes = http()?.get(url).send().await?.error_for_status()?.bytes().await?;
+    let tmp = dest.with_extension("part");
+    tokio::fs::write(&tmp, &bytes).await?;
+    tokio::fs::rename(&tmp, dest).await?;
+    Ok(())
+}
+
+/// What ffmpeg adds when it is there: tags, and cover art where the format can hold it.
+fn ffmpeg_extras(choice: &Choice) -> Vec<&'static str> {
+    let mut a = vec![];
+    if !choice.video && choice.ext == "m4a" {
+        // Keeps audio only, even when the fallback format was a video.
+        a.extend(["-x", "--audio-format", "m4a"]);
+    }
+    a.push("--embed-metadata");
+    if ["m4a", "mp3", "mp4"].contains(&choice.ext.as_str()) {
+        a.extend(["--embed-thumbnail", "--convert-thumbnails", "jpg"]);
+    }
+    a
+}
+
+/// Unpacks the programs and libraries from the build's bin folder into `dir`.
+fn extract_ffmpeg(zip_path: &Path, dir: &Path) -> Result<()> {
+    let tmp = dir.with_extension("tmp");
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp)?;
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(zip_path)?)?;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i)?;
+        let name = entry.name()?.replace('\\', "/");
+        let Some(file) = name.split("/bin/").nth(1).filter(|f| !f.is_empty() && !f.contains('/')) else { continue };
+        if file.eq_ignore_ascii_case("ffplay.exe") {
+            continue;
+        }
+        let mut out = std::fs::File::create(tmp.join(file))?;
+        std::io::copy(&mut entry, &mut out)?;
+    }
+    if !tmp.join("ffmpeg.exe").is_file() {
+        bail!("the ffmpeg download had no ffmpeg.exe");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::rename(&tmp, dir)?;
+    Ok(())
 }
 
 fn last_error(stderr: &[u8]) -> String {
@@ -202,12 +328,13 @@ pub fn parse_probe(v: &serde_json::Value, url: &str) -> Probe {
                 Some(Entry { url: u, id, title: if t.is_empty() { "Untitled".into() } else { t }, artist: str_field(e, &["channel", "uploader"]) })
             })
             .collect();
-        Probe { title, is_playlist: true, entries }
+        Probe { title, is_playlist: true, entries, choices: youtube::playlist_presets() }
     } else {
         let u = str_field(v, &["webpage_url", "original_url"]);
         Probe {
             title: title.clone(),
             is_playlist: false,
+            choices: youtube::video_choices_from(v),
             entries: vec![Entry {
                 url: if u.is_empty() { url.to_string() } else { u },
                 id: str_field(v, &["id"]),
@@ -245,5 +372,20 @@ mod tests {
         assert_eq!(v.entries[0].title, "Song");
         assert_eq!(v.entries[0].artist, "Ch");
         assert_eq!(v.entries[0].id, "z");
+        assert_eq!(v.choices, vec![Choice::default_audio()]);
+        assert_eq!(p.choices, youtube::playlist_presets());
+    }
+
+    #[test]
+    fn adds_cover_art_only_where_it_fits() {
+        let mut c = Choice::default_audio();
+        assert!(ffmpeg_extras(&c).contains(&"-x"));
+        assert!(ffmpeg_extras(&c).contains(&"--embed-thumbnail"));
+        c.ext = "webm".into();
+        assert!(!ffmpeg_extras(&c).contains(&"--embed-thumbnail"));
+        c.video = true;
+        c.ext = "mp4".into();
+        assert!(!ffmpeg_extras(&c).contains(&"-x"));
+        assert!(ffmpeg_extras(&c).contains(&"--embed-thumbnail"));
     }
 }

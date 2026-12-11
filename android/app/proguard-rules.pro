@@ -4,6 +4,9 @@
 -dontwarn com.fasterxml.jackson.**
 -dontwarn java.beans.**
 -dontwarn org.w3c.dom.bootstrap.DOMImplementationRegistry
+# It unpacks Python and ffmpeg with commons-compress, which creates its zip field classes by reflection.
+-keep class org.apache.commons.compress.** { *; }
+-dontwarn org.apache.commons.compress.**
 
 # WorkManager creates its Room database by reflection.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }

@@ -1,6 +1,6 @@
 [package]
 name = "songsgate-app"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 
 [dependencies]
@@ -17,6 +17,7 @@ windows = { version = "0.101.0", features = ["Foundation", "Foundation_Collectio
 windows-core = "0.101"
 windows-future = "0.101"
 windows-time = "0.101"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
 slint-build = "1.19.1"

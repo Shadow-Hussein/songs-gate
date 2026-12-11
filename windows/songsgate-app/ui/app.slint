@@ -22,6 +22,21 @@ export struct DownloadItem {
     progress: float,
 }
 
+export struct ResultItem {
+    title: string,
+    channel: string,
+    info: string,
+    thumb: image,
+    has-thumb: bool,
+}
+
+export struct ChoiceItem {
+    label: string,
+    size: string,
+    note: string,
+    video: bool,
+}
+
 export struct PeerItem {
     id: string,
     name: string,
@@ -220,8 +235,15 @@ export component AppWindow inherits Window {
     in property <bool> shuffle;
     in property <int> repeat-mode;
 
-    in-out property <string> yt-url;
+    in-out property <string> yt-query;
     in property <string> yt-status;
+    in property <bool> yt-searching;
+    in property <[ResultItem]> results;
+    in property <bool> picker-open;
+    in property <bool> picker-loading;
+    in property <string> picker-title;
+    in property <string> picker-note;
+    in property <[ChoiceItem]> picker-choices;
     in property <[DownloadItem]> downloads;
     in property <string> ytdlp-version;
 
@@ -255,7 +277,10 @@ export component AppWindow inherits Window {
     callback show-in-folder(string);
     callback import-files();
     callback rescan();
-    callback yt-fetch(string);
+    callback yt-submit(string);
+    callback yt-open-result(int);
+    callback yt-pick(int);
+    callback yt-close-picker();
     callback update-ytdlp();
     callback choose-library-folder();
     callback open-library-folder();
@@ -462,13 +487,13 @@ export component AppWindow inherits Window {
                 padding: 24px;
                 spacing: 14px;
                 Text {
-                    text: "Download from YouTube";
+                    text: "YouTube";
                     font-size: 26px;
                     font-weight: 700;
                     color: Theme.text;
                 }
                 Text {
-                    text: "Paste a video or playlist link. Only the audio is saved, and a playlist link also creates a playlist. The songs sync to your phone like any other.";
+                    text: "Search for a song or paste a video or playlist link, then pick the file type and quality. A playlist link also creates a playlist. Everything you download syncs to your phone.";
                     color: Theme.muted;
                     wrap: word-wrap;
                 }
@@ -476,48 +501,144 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     LineEdit {
                         horizontal-stretch: 1;
-                        placeholder-text: "https://www.youtube.com/watch?v=…  or  …/playlist?list=…";
-                        text <=> root.yt-url;
-                        accepted(t) => { root.yt-fetch(t); }
+                        placeholder-text: "Search YouTube, or paste a link";
+                        text <=> root.yt-query;
+                        accepted(t) => { root.yt-submit(t); }
                     }
                     Button {
-                        text: "Download";
+                        text: "Search";
                         primary: true;
-                        clicked => { root.yt-fetch(root.yt-url); }
+                        enabled: !root.yt-searching;
+                        clicked => { root.yt-submit(root.yt-query); }
                     }
                 }
-                Text {
+                if root.yt-searching: ProgressIndicator {
+                    height: 4px;
+                    indeterminate: true;
+                }
+                if root.yt-status != "": Text {
                     text: root.yt-status;
                     color: Theme.muted;
                     wrap: word-wrap;
                 }
-                ListView {
+                HorizontalLayout {
                     vertical-stretch: 1;
-                    for d in root.downloads: Rectangle {
-                        height: 54px;
-                        HorizontalLayout {
-                            padding: 8px;
-                            spacing: 14px;
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                alignment: center;
-                                Text {
-                                    text: d.title;
-                                    overflow: elide;
-                                    color: Theme.text;
+                    spacing: 16px;
+                    if root.results.length == 0: Text {
+                        horizontal-stretch: 1;
+                        text: "Results show here, with the channel and views. Click one to choose how to save it.";
+                        color: Theme.muted;
+                        wrap: word-wrap;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    if root.results.length > 0: ListView {
+                        horizontal-stretch: 1;
+                        for r[i] in root.results: Rectangle {
+                            height: 84px;
+                            border-radius: 8px;
+                            background: rta.has-hover ? #ffffff0d : transparent;
+                            rta := TouchArea {
+                                clicked => { root.yt-open-result(i); }
+                            }
+                            HorizontalLayout {
+                                padding: 8px;
+                                spacing: 14px;
+                                Rectangle {
+                                    width: 120px;
+                                    height: 68px;
+                                    border-radius: 6px;
+                                    background: Theme.card;
+                                    clip: true;
+                                    if r.has-thumb: Image {
+                                        source: r.thumb;
+                                        width: parent.width;
+                                        height: parent.height;
+                                        image-fit: cover;
+                                    }
+                                    if !r.has-thumb: Text {
+                                        text: "\u{E714}";
+                                        font-family: Theme.icons;
+                                        font-size: 20px;
+                                        color: Theme.muted;
+                                    }
                                 }
-                                Text {
-                                    text: d.status;
-                                    font-size: 12px;
-                                    overflow: elide;
-                                    color: Theme.muted;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 2px;
+                                    Text {
+                                        text: r.title;
+                                        overflow: elide;
+                                        font-weight: 600;
+                                        color: Theme.text;
+                                    }
+                                    Text {
+                                        text: r.channel;
+                                        overflow: elide;
+                                        font-size: 12px;
+                                        color: Theme.muted;
+                                    }
+                                    Text {
+                                        text: r.info;
+                                        overflow: elide;
+                                        font-size: 12px;
+                                        color: Theme.muted;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Button {
+                                        text: "Download…";
+                                        clicked => { root.yt-open-result(i); }
+                                    }
                                 }
                             }
-                            ProgressIndicator {
-                                width: 160px;
-                                height: 6px;
-                                y: (parent.height - self.height) / 2;
-                                progress: d.progress;
+                        }
+                    }
+                    Rectangle {
+                        width: 320px;
+                        background: Theme.panel;
+                        border-radius: 10px;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 6px;
+                            Text {
+                                text: "Downloads";
+                                font-weight: 600;
+                                color: Theme.text;
+                            }
+                            if root.downloads.length == 0: Text {
+                                vertical-stretch: 1;
+                                text: "Nothing downloaded yet.";
+                                color: Theme.muted;
+                                vertical-alignment: top;
+                            }
+                            if root.downloads.length > 0: ListView {
+                                vertical-stretch: 1;
+                                for d in root.downloads: Rectangle {
+                                    height: 58px;
+                                    VerticalLayout {
+                                        padding-top: 6px;
+                                        padding-bottom: 6px;
+                                        spacing: 3px;
+                                        Text {
+                                            text: d.title;
+                                            overflow: elide;
+                                            color: Theme.text;
+                                        }
+                                        Text {
+                                            text: d.status;
+                                            font-size: 12px;
+                                            overflow: elide;
+                                            color: Theme.muted;
+                                        }
+                                        ProgressIndicator {
+                                            height: 4px;
+                                            progress: d.progress;
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -794,6 +915,102 @@ export component AppWindow inherits Window {
                             maximum: 1;
                             value <=> root.volume;
                             changed(v) => { root.set-volume(v); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // File type and quality, over everything else.
+    if root.picker-open: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #000000a0;
+        TouchArea {
+            clicked => { root.yt-close-picker(); }
+        }
+        Rectangle {
+            width: min(540px, root.width - 80px);
+            height: min(600px, root.height - 80px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Theme.card;
+            border-radius: 12px;
+            // Keeps clicks inside the dialog from closing it.
+            TouchArea { }
+            VerticalLayout {
+                padding: 20px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: root.picker-title;
+                        font-size: 18px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    IconButton {
+                        icon: "\u{E711}";
+                        label: "Close";
+                        clicked => { root.yt-close-picker(); }
+                    }
+                }
+                Text {
+                    text: root.picker-note;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+                if root.picker-loading: ProgressIndicator {
+                    height: 4px;
+                    indeterminate: true;
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for c[i] in root.picker-choices: Rectangle {
+                        height: 50px;
+                        border-radius: 6px;
+                        background: cta.pressed ? #ffffff24 : cta.has-hover ? #ffffff12 : transparent;
+                        accessible-role: button;
+                        accessible-label: c.label + " " + c.size;
+                        accessible-action-default => { root.yt-pick(i); }
+                        cta := TouchArea {
+                            clicked => { root.yt-pick(i); }
+                        }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            Text {
+                                width: 18px;
+                                text: c.video ? "\u{E714}" : "\u{E8D6}";
+                                font-family: Theme.icons;
+                                color: c.video ? Theme.muted : Theme.accent;
+                                vertical-alignment: center;
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                Text {
+                                    text: c.label;
+                                    color: Theme.text;
+                                }
+                                if c.note != "": Text {
+                                    text: c.note;
+                                    font-size: 11px;
+                                    color: Theme.muted;
+                                }
+                            }
+                            Text {
+                                text: c.size;
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
                         }
                     }
                 }

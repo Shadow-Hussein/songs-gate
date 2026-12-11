@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -160,7 +161,7 @@ fun AppRoot(app: SongsGateApp, sharedUrl: MutableState<String?>) {
 // ---------- shared pieces ----------
 
 @Composable
-private fun Header(title: String, back: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
+internal fun Header(title: String, back: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().padding(start = if (back == null) 20.dp else 4.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -177,7 +178,7 @@ private fun Header(title: String, back: (() -> Unit)? = null, actions: @Composab
 }
 
 @Composable
-private fun Empty(text: String) {
+internal fun Empty(text: String) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
     }
@@ -188,7 +189,7 @@ fun fmtMs(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
-private fun toast(ctx: android.content.Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+internal fun toast(ctx: android.content.Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
 @Composable
 private fun TrackRowItem(
@@ -310,6 +311,7 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var addFor by remember { mutableStateOf<String?>(null) }
     var deleteFor by remember { mutableStateOf<TrackRow?>(null) }
+    var finding by rememberSaveable { mutableStateOf(false) }
     val shown = remember(rows, query) {
         val q = query.trim().lowercase()
         if (q.isEmpty()) rows
@@ -328,9 +330,14 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
         }
     }
 
+    if (finding) {
+        FindOnPhoneScreen(app) { finding = false }
+        return
+    }
     Column {
         Header("Library") {
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(Icons.Filled.Search, "Search") }
+            IconButton(onClick = { finding = true }) { Icon(Icons.Filled.PhoneAndroid, "Find songs and videos on this phone") }
             IconButton(onClick = { picker.launch(arrayOf("audio/*", "video/*")) }) { Icon(Icons.Filled.Add, "Import files") }
             IconButton(onClick = { app.player.play(shown, 0) }, enabled = shown.isNotEmpty()) {
                 Icon(Icons.Filled.PlayArrow, "Play all")
@@ -344,7 +351,7 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
         }
         if (shown.isEmpty()) {
             Empty(
-                if (rows.isEmpty()) "No songs yet. Tap + to import files, download from YouTube, or pair with your PC in Sync."
+                if (rows.isEmpty()) "No songs yet. Tap + to import files, the phone icon to find songs and videos on this phone, download from YouTube, or pair with your PC in Sync."
                 else "No matches."
             )
         } else {
@@ -465,59 +472,6 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
     }
 }
 
-// ---------- YouTube ----------
-
-@Composable
-private fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
-    val items by app.youtube.items.collectAsStateWithLifecycle()
-    val status by app.youtube.status.collectAsStateWithLifecycle()
-    val version by app.youtube.version.collectAsStateWithLifecycle()
-    var url by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(sharedUrl.value) {
-        sharedUrl.value?.let { url = it; sharedUrl.value = null }
-    }
-    LaunchedEffect(Unit) { app.youtube.loadVersion() }
-    Column(Modifier.fillMaxSize()) {
-        Header("YouTube")
-        Text(
-            "Paste or share a video or playlist link. Only the audio is saved, and a playlist link also makes a playlist. Songs sync to your PC.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                url, { url = it }, singleLine = true, placeholder = { Text("https://youtube.com/…") },
-                modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            )
-            Spacer(Modifier.width(8.dp))
-            Button(onClick = { app.youtube.fetch(url); url = "" }, enabled = url.isNotBlank()) { Text("Download") }
-        }
-        if (status.isNotEmpty()) {
-            Text(status, modifier = Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium)
-        }
-        LazyColumn(Modifier.weight(1f).padding(top = 8.dp)) {
-            items(items.asReversed(), key = { it.key }) { d ->
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text(d.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(d.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (d.progress > 0f && d.progress < 1f) {
-                        LinearProgressIndicator(progress = { d.progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-                    }
-                }
-            }
-        }
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (version.isEmpty()) "yt-dlp" else "yt-dlp $version",
-                style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { app.youtube.update() }) { Text("Update yt-dlp") }
-        }
-    }
-}
-
 // ---------- sync ----------
 
 private fun ago(ms: Long): String {
@@ -561,6 +515,7 @@ private fun SyncScreen(app: SongsGateApp) {
                 scope.launch { app.sync.pair(host, port, code) }
             }
         }
+        LibraryFolderCard(app)
         DeviceNameCard(app)
     }
     if (unpairing) {

@@ -5,14 +5,14 @@ An audio player for Windows and Android that keeps your songs and playlists the 
 - **Plays audio only.** Video files (mp4, mkv, webm, mov) play as sound; no video is ever shown.
 - **Syncs over your home Wi-Fi.** The PC app is the hub and the phone syncs with it directly. No cloud, no account.
 - **Full two-way mirror.** Every song file and playlist ends up on both devices. Deleting a song or playlist on one deletes it on the other. When the same playlist is changed on both, the later change wins.
-- **Downloads from YouTube.** Paste a video or playlist link and the audio is saved as m4a. A playlist link also creates a matching playlist, and pasting it again later only fetches the new videos.
+- **Downloads from YouTube.** Search by title (results show the thumbnail, channel, views and length) or paste a video or playlist link, then pick the file type and quality: M4A, MP3 or Opus audio, or MP4 or WebM video, each with its size. A playlist link also creates a matching playlist, and pasting it again later only fetches the new videos.
 
 | | Windows | Android |
 |---|---|---|
 | Code | [`windows/`](windows) — Rust, [Slint](https://slint.dev) UI | [`android/`](android) — Kotlin, Jetpack Compose |
 | Playback | Windows media player engine (media keys and the Windows media overlay work) | Media3 ExoPlayer (background play, notification and lock-screen controls) |
 | YouTube | `yt-dlp.exe`, fetched on first use | yt-dlp bundled by [youtubedl-android](https://github.com/JunkFood02/youtubedl-android) |
-| Library folder | `Music\SongsGate` (changeable in the app) | the app's own folder, no storage permission needed |
+| Library folder | `Music\SongsGate` (changeable in the app) | the app's own folder, or one you choose under **Sync** → **Library folder** |
 
 ## Using it
 
@@ -20,7 +20,9 @@ An audio player for Windows and Android that keeps your songs and playlists the 
 2. On the phone, open **Sync**. The PC should appear on its own when both are on the same Wi-Fi. If it doesn't, type the PC's IP address.
 3. Enter the 6-digit code shown on the PC under **Sync & settings**. The code changes every 5 minutes.
 
-After pairing, the phone syncs when the app opens, when you tap **Sync now**, and every few hours while on Wi-Fi. Add songs on either side with **Import**, by dropping files into the PC's library folder (then **Rescan**), by sharing a link to the phone app, or from the YouTube page.
+After pairing, the phone syncs when the app opens, when you tap **Sync now**, and every few hours while on Wi-Fi. Add songs on either side with **Import**, by dropping files into the library folder (then **Rescan** on the PC), by sharing a link to the phone app, or from the YouTube page. On the phone, the phone icon in **Library** lists the songs and videos stored anywhere on the phone; tick the ones you want and they are copied into the library.
+
+The phone keeps its library in the app's own folder until you choose another under **Sync** → **Library folder**. Choosing one asks for Android's "All files access", offers to move the songs you already have, and adds any songs and videos already in that folder. Unlike the app's own folder, a folder you choose is visible to other apps and survives uninstalling Songs;Gate.
 
 Sync works only between devices on the same local network; the PC refuses requests from public addresses. Traffic is plain HTTP on that network, with a token for each paired phone.
 
@@ -28,7 +30,11 @@ Sync works only between devices on the same local network; the PC refuses reques
 
 Downloading from YouTube may be against YouTube's Terms of Service. This feature is meant for personal use, for content you have the right to save.
 
-YouTube changes often, which breaks older yt-dlp versions. The Windows app fetches the latest yt-dlp the first time it is needed, and the Android app updates its copy on first use and then weekly. If downloads start failing, press **Update yt-dlp**. On Windows, if [ffmpeg](https://ffmpeg.org) is on the `PATH`, downloads also get tags and cover art embedded. If [Deno](https://deno.com) or Node.js is installed, yt-dlp uses it for YouTube's JavaScript checks.
+YouTube changes often, which breaks older yt-dlp versions. The Windows app fetches the latest yt-dlp the first time it is needed, and the Android app updates its copy on first use and then weekly. If downloads start failing, press **Update yt-dlp**. If [Deno](https://deno.com) or Node.js is installed, yt-dlp uses it for YouTube's JavaScript checks.
+
+Video files play as sound in Songs;Gate like any other video, and every format offered plays on both devices (WebM and Opus need the Web Media Extensions on Windows, see below). WMV isn't offered: yt-dlp can't produce it and Android can't play it. Sizes come from YouTube; MP3 sizes, and sizes marked ≈, are estimates.
+
+MP3 and most video choices need [ffmpeg](https://ffmpeg.org) to convert or join video and sound. The Android app includes it. On Windows the app uses ffmpeg from the `PATH`, or downloads yt-dlp's build (about 90 MB) the first time you pick a choice that needs it; with ffmpeg, downloads also get tags and, for M4A, MP3 and MP4, cover art embedded.
 
 ## Building
 

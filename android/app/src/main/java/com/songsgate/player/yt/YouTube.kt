@@ -2,6 +2,7 @@ package com.songsgate.player.yt
 
 import android.content.Context
 import com.songsgate.player.data.Library
+import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CoroutineScope
@@ -12,12 +13,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
 /** [id] is the video id; downloaded files carry it in their name as "[id]". */
 data class YtEntry(val url: String, val title: String, val artist: String, val id: String = "")
-data class YtProbe(val title: String, val isPlaylist: Boolean, val entries: List<YtEntry>)
+/** [choices] are the file types and qualities to offer: with sizes for one video, general ones for a playlist. */
+data class YtProbe(val title: String, val isPlaylist: Boolean, val entries: List<YtEntry>, val choices: List<Choice>)
 data class DownloadUi(val key: Long, val title: String, val status: String, val progress: Float)
 
 /** YouTube downloads with yt-dlp (bundled by youtubedl-android, which can update it in place). */
@@ -33,10 +36,19 @@ class YouTube(private val context: Context, private val library: Library, privat
     val status: StateFlow<String> = _status
     private val _version = MutableStateFlow("")
     val version: StateFlow<String> = _version
+    private val _hits = MutableStateFlow<List<YtHit>>(emptyList())
+    val hits: StateFlow<List<YtHit>> = _hits
+    private val _searching = MutableStateFlow(false)
+    val searching: StateFlow<Boolean> = _searching
+    private val searchLock = Mutex()
+    /** Bumped by each search, so late details for older results are dropped. */
+    @Volatile private var searchGen = 0
 
     private suspend fun ensureReady() = initLock.withLock {
         if (!ready) {
             YoutubeDL.getInstance().init(context)
+            // Merging video with audio and converting to mp3 need ffmpeg; yt-dlp is pointed at it automatically.
+            FFmpeg.getInstance().init(context)
             ready = true
             autoUpdate()
             _version.value = YoutubeDL.getInstance().version(context) ?: ""
@@ -73,32 +85,68 @@ class YouTube(private val context: Context, private val library: Library, privat
         list.map { if (it.key == key) it.copy(status = status ?: it.status, progress = progress ?: it.progress) else it }
     }
 
-    /** Looks a link up, then downloads every video's audio into the library. */
-    fun fetch(rawUrl: String) = scope.launch(Dispatchers.IO) {
-        val url = rawUrl.trim()
-        if (!url.startsWith("http")) {
-            _status.value = "That doesn't look like a link."
-            return@launch
+    /** Searches YouTube; results land in [hits]. */
+    fun search(rawQuery: String) = scope.launch(Dispatchers.IO) {
+        val query = rawQuery.trim()
+        if (query.isEmpty()) return@launch
+        searchLock.withLock {
+            _searching.value = true
+            _status.value = if (ready) "" else "Preparing yt-dlp (first time only)…"
+            try {
+                ensureReady()
+                val req = YoutubeDLRequest("ytsearch$SEARCH_RESULTS:$query")
+                    .addOption("-J").addOption("--flat-playlist").addOption("--no-warnings")
+                val found = Formats.parseSearch(JSONObject(YoutubeDL.getInstance().execute(req).out))
+                val gen = ++searchGen
+                _hits.value = found
+                _status.value = if (found.isEmpty()) "No videos found." else ""
+                fillDetails(gen, found)
+            } catch (e: Exception) {
+                _status.value = "Search failed: ${cleanError(e.message)}. Updating yt-dlp often fixes this."
+            } finally {
+                _searching.value = false
+            }
         }
-        _status.value = if (ready) "Looking up the link…" else "Preparing yt-dlp (first time only)…"
-        val probe = try {
+    }
+
+    /** Fills in channels and views a few at a time, top results first. */
+    private fun fillDetails(gen: Int, found: List<YtHit>) {
+        found.indices.groupBy { it % DETAIL_WORKERS }.values.forEach { part ->
+            scope.launch(Dispatchers.IO) {
+                fun apply(line: String) {
+                    val (id, channel, views) = Formats.parseDetails(line) ?: return
+                    if (searchGen == gen) _hits.update { l -> l.map { if (it.id == id) it.withDetails(channel, views) else it } }
+                }
+                val req = YoutubeDLRequest(part.map { found[it].url })
+                    .addOption("--skip-download").addOption("--ignore-no-formats-error").addOption("--no-warnings")
+                    .addOption("-O", Formats.DETAILS_TEMPLATE)
+                runCatching { YoutubeDL.getInstance().execute(req, null) { _, _, line -> apply(line) } }
+                    .onSuccess { r -> r.out.lines().forEach { apply(it) } }
+            }
+        }
+    }
+
+    /** Looks a link up: its videos and the file types and qualities to offer. */
+    suspend fun lookup(rawUrl: String): Result<YtProbe> = withContext(Dispatchers.IO) {
+        val url = rawUrl.trim()
+        if (!url.startsWith("http")) return@withContext Result.failure(IllegalArgumentException("That doesn't look like a link."))
+        runCatching {
             ensureReady()
             probe(url)
-        } catch (e: Exception) {
-            _status.value = "Couldn't read that link: ${cleanError(e.message)}"
-            return@launch
-        }
-        if (probe.entries.isEmpty()) {
-            _status.value = "No videos found at that link."
-            return@launch
-        }
+        }.mapCatching { if (it.entries.isEmpty()) throw IllegalStateException("No videos found at that link.") else it }
+    }
+
+    /** Downloads every video of [probe] into the library, saved as [choice] says. */
+    fun download(url: String, probe: YtProbe, choice: Choice) = scope.launch(Dispatchers.IO) {
         val playlistId = if (probe.isPlaylist) {
             (library.db.playlistBySource(url) ?: library.db.createPlaylist(probe.title, url)).id.also { library.refresh() }
         } else null
+        // Only a deliberate choice of another format downloads a video again.
+        val sameExt = choice.ext.takeIf { choice != Formats.defaultAudio }
         val base = System.nanoTime()
         val keys = probe.entries.indices.map { base + it }
-        _items.update { it + probe.entries.mapIndexed { i, e -> DownloadUi(keys[i], e.title, "Waiting", 0f) } }
-        _status.value = if (probe.isPlaylist) "Downloading ${probe.entries.size} songs from \"${probe.title}\"" else "Downloading…"
+        _items.update { it + probe.entries.mapIndexed { i, e -> DownloadUi(keys[i], e.title, "Waiting · ${choice.label}", 0f) } }
+        _status.value = if (probe.isPlaylist) "Downloading ${probe.entries.size} videos from \"${probe.title}\"" else "Downloading…"
 
         queueLock.withLock {
             var ok = 0
@@ -107,7 +155,7 @@ class YouTube(private val context: Context, private val library: Library, privat
             probe.entries.forEachIndexed { i, e ->
                 val key = keys[i]
                 // Skip videos downloaded before, on this phone or on the PC.
-                val existing = existingDownload(e.id)
+                val existing = existingDownload(e.id, sameExt)
                 if (existing != null) {
                     playlistId?.let { library.addToPlaylist(it, existing) }
                     setItem(key, "Already in your library", 1f)
@@ -116,7 +164,7 @@ class YouTube(private val context: Context, private val library: Library, privat
                 }
                 setItem(key, "Downloading", 0f)
                 try {
-                    val file = download(e.url, key.toString()) { p -> setItem(key, "Downloading ${(p * 100).toInt()}%", p) }
+                    val file = download(e.url, key.toString(), choice) { p -> setItem(key, "Downloading ${(p * 100).toInt()}%", p) }
                     val meta = library.readMeta(file).let { m ->
                         m.copy(title = e.title, artist = m.artist.takeIf { it.isNotBlank() && it != "NA" } ?: e.artist)
                     }
@@ -134,10 +182,13 @@ class YouTube(private val context: Context, private val library: Library, privat
         }
     }
 
-    private fun existingDownload(videoId: String): String? {
+    /** The track made from this video before, found by the "[id]" in its file name; of type [ext] when given. */
+    private fun existingDownload(videoId: String, ext: String?): String? {
         if (videoId.isEmpty()) return null
         val tag = "[$videoId]"
-        return library.db.tracks().firstOrNull { tag in it.track.fileName }?.track?.id
+        return library.db.tracks().firstOrNull { r ->
+            tag in r.track.fileName && (ext == null || r.track.fileName.lowercase().endsWith(".${ext.lowercase()}"))
+        }?.track?.id
     }
 
     private fun probe(url: String): YtProbe {
@@ -146,16 +197,18 @@ class YouTube(private val context: Context, private val library: Library, privat
         return parseProbe(JSONObject(res.out), url)
     }
 
-    private fun download(url: String, id: String, progress: (Float) -> Unit): File {
+    private fun download(url: String, id: String, choice: Choice, progress: (Float) -> Unit): File {
         val dir = File(workDir, id).apply { deleteRecursively(); mkdirs() }
         val pathFile = File(dir, "path.txt")
         val req = YoutubeDLRequest(url)
-            .addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
+            .addOption("-f", choice.format)
             .addOption("--no-playlist")
+            .addOption("--embed-metadata")
             .addOption("--newline")
             .addOption("-o", "${dir.absolutePath}/%(title).120B [%(id)s].%(ext)s")
             .addOption("--print-to-file", "after_move:filepath")
             .addOption(pathFile.absolutePath)
+        req.addCommands(choice.args)
         YoutubeDL.getInstance().execute(req, id) { p, _, _ -> if (p >= 0) progress(p / 100f) }
         val path = pathFile.takeIf { it.exists() }?.readLines()?.lastOrNull { it.isNotBlank() }?.trim()
         val file = path?.let { File(it) }?.takeIf { it.exists() }
@@ -171,6 +224,9 @@ class YouTube(private val context: Context, private val library: Library, privat
     companion object {
         private const val KEY_UPDATED = "ytdlp_updated"
         private const val UPDATE_EVERY_MS = 7L * 24 * 60 * 60 * 1000
+        private const val SEARCH_RESULTS = 20
+        /** yt-dlp runs that look up search results' channels and views at the same time. */
+        private const val DETAIL_WORKERS = 2
 
         fun finishedMessage(ok: Int, skipped: Int, failed: Int): String {
             val parts = listOfNotNull(
@@ -206,10 +262,11 @@ class YouTube(private val context: Context, private val library: Library, privat
                     }
                     YtEntry(u, t.ifEmpty { "Untitled" }, str(e, "channel", "uploader"), id)
                 }
-                return YtProbe(title, true, entries)
+                return YtProbe(title, true, entries, Formats.playlistPresets())
             }
             val u = str(v, "webpage_url", "original_url").ifEmpty { url }
-            return YtProbe(title, false, listOf(YtEntry(u, title, str(v, "artist", "channel", "uploader"), str(v, "id"))))
+            val entry = YtEntry(u, title, str(v, "artist", "channel", "uploader"), str(v, "id"))
+            return YtProbe(title, false, listOf(entry), Formats.videoChoices(v))
         }
     }
 }

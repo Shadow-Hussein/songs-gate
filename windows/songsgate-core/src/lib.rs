@@ -8,6 +8,7 @@ pub mod mdns;
 pub mod merge;
 pub mod model;
 pub mod server;
+pub mod youtube;
 
 pub const APP_NAME: &str = "Songs;Gate";
 pub const PROTOCOL: u32 = 1;

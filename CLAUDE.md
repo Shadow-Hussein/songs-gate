@@ -32,10 +32,10 @@ Before calling a change done, run what CI runs ([ci.yml](.github/workflows/ci.ym
 ## Layout
 
 - `docs/sync-protocol.md` is the single source of truth for sync. Both apps implement it; if code and the document disagree, fix one of them.
-- `docs/test-vectors/merge.json` holds merge and clock cases that both the Rust and the Kotlin tests run.
-- `windows/songsgate-core`: no UI. Database (`db.rs`, SQLite), clock (`clock.rs`), merge (`merge.rs`), library import and scan (`library.rs`), the sync hub's HTTP server (`server.rs`, axum) and mDNS advertising (`mdns.rs`). All unit tested.
-- `windows/songsgate-app`: the Slint UI (`ui/app.slint`), the app (`main.rs`), the player (`player.rs`, WinRT `MediaPlayer` on its own thread), the play queue (`queue.rs`) and yt-dlp handling (`ytdlp.rs`).
-- `android/app/src/main/java/com/songsgate/player`: `data/` (SQLite and the library folder), `sync/` (merge, sync client, NSD discovery, WorkManager job), `player/` (Media3 service and controller), `yt/` (youtubedl-android), `ui/` (Compose screens).
+- `docs/test-vectors/merge.json` holds merge and clock cases that both the Rust and the Kotlin tests run; `youtube.json` does the same for YouTube search results and format choices.
+- `windows/songsgate-core`: no UI. Database (`db.rs`, SQLite), clock (`clock.rs`), merge (`merge.rs`), library import and scan (`library.rs`), the sync hub's HTTP server (`server.rs`, axum), mDNS advertising (`mdns.rs`) and yt-dlp output parsing (`youtube.rs`). All unit tested.
+- `windows/songsgate-app`: the Slint UI (`ui/app.slint`), the app (`main.rs`), the player (`player.rs`, WinRT `MediaPlayer` on its own thread), the play queue (`queue.rs`) and yt-dlp and ffmpeg handling (`ytdlp.rs`).
+- `android/app/src/main/java/com/songsgate/player`: `data/` (SQLite, the library folder, the phone's media list), `sync/` (merge, sync client, NSD discovery, WorkManager job), `player/` (Media3 service and controller), `yt/` (youtubedl-android with its ffmpeg, format choices), `ui/` (Compose screens).
 
 ## Architecture
 
@@ -44,7 +44,8 @@ Before calling a change done, run what CI runs ([ci.yml](.github/workflows/ci.ym
 - **Last writer wins per record**, by a hybrid logical clock stamp, with the device id breaking ties. Deletions are tombstones and are never removed, so they can sync.
 - **Windows UI thread:** the `App` lives in a thread-local. `with_app` runs code with it on the UI thread; `post` schedules code onto the UI thread from any other thread (tokio tasks, the player thread). Database access goes through `Arc<Mutex<Db>>`; hold the lock briefly and never across an `.await`.
 - **Playback is audio only by design:** Windows never attaches a video surface to the `MediaPlayer`, and Android disables video tracks in ExoPlayer. Keep it that way.
-- **YouTube downloads** are saved as m4a so a file from either device plays on the other. File names end in `[video id]`, and both apps use that to skip videos already in the library; keep the id in the output template.
+- **YouTube downloads** are saved as m4a unless the user picks another file type and quality. Only offer formats both devices play (no WMV). The choices and search parsing live in `songsgate-core/src/youtube.rs` and Android `yt/Formats.kt`, checked by the shared `docs/test-vectors/youtube.json`; change both together. File names end in `[video id]`, and both apps use that to skip videos already in the library (of the same file type, when a format was picked); keep the id in the output template.
+- **Android library folder** is the app's own folder unless the user picks one, which needs "All files access" (`MANAGE_EXTERNAL_STORAGE`) so `java.io.File` paths keep working. `Library.rescan` does nothing while that access is missing, so a revoked permission never marks every song as missing.
 
 ## Conventions
 
@@ -79,7 +80,8 @@ Every Android release must be signed with the same key, or phones refuse the upd
 
 - yt-dlp writes in the Windows code page when its output is piped, which breaks titles with characters like "–". Always pass `--encoding utf-8` (done in `YtDlp::command`) and read its output as bytes.
 - YouTube breaks old yt-dlp versions quickly. Windows fetches the latest `yt-dlp.exe` on first use; Android updates its bundled copy on first use and weekly. HTTP 403 errors on download usually mean yt-dlp is out of date.
-- R8 strips constructors that libraries create by reflection. WorkManager's Room database needed a keep rule in `proguard-rules.pro`; youtubedl-android and Jackson are kept there too.
+- R8 strips constructors that libraries create by reflection. WorkManager's Room database needed a keep rule in `proguard-rules.pro`; youtubedl-android, Jackson and commons-compress (youtubedl-android unzips Python and ffmpeg with it) are kept there too.
+- Flat yt-dlp searches (`ytsearchN:` with `--flat-playlist`) no longer include the channel or the view count. Both apps fill them in afterwards with `-O` lookups of a few videos at a time (`DETAILS_TEMPLATE`).
 - `if let Some(x) = f(&db.lock().unwrap())` keeps the lock for the whole block. Bind the result to a variable first, or locking again inside deadlocks.
 - In Slint, list rows inside a `ContextMenuArea` collapse unless the area has an explicit height.
 - With a very long checkout path, the MSVC linker fails with LNK1104. Set `CARGO_TARGET_DIR` to a short folder.

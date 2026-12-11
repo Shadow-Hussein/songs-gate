@@ -18,11 +18,12 @@ use songsgate_core::library::{self, ImportMode, ImportOutcome, MEDIA_EXTENSIONS}
 use songsgate_core::mdns::{self, ServiceDaemon};
 use songsgate_core::model::TrackRow;
 use songsgate_core::server::{self, Hub};
+use songsgate_core::youtube::{Choice, Hit};
 use songsgate_core::{DEFAULT_PORT, now_ms};
 
 use crate::player::{Cmd, Load, Player};
 use crate::queue::{Queue, Repeat};
-use crate::ytdlp::YtDlp;
+use crate::ytdlp::{Probe, YtDlp};
 
 slint::include_modules!();
 
@@ -43,9 +44,13 @@ fn post(f: impl FnOnce(&Rc<App>) + Send + 'static) {
     let _ = slint::invoke_from_event_loop(move || with_app(f));
 }
 
+/// yt-dlp processes that look up search results' channels and views at the same time.
+const DETAIL_WORKERS: usize = 4;
+
 struct Paths {
     covers: PathBuf,
     downloads: PathBuf,
+    thumbs: PathBuf,
 }
 
 #[derive(Default)]
@@ -62,6 +67,13 @@ struct State {
     toast_until: i64,
     hub_status: String,
     last_code: String,
+    /// The YouTube search results on screen.
+    hits: Vec<Hit>,
+    /// Bumped by each search and each format lookup, so late answers to older ones are dropped.
+    search_gen: u64,
+    picker_gen: u64,
+    /// The link whose file types are offered, and what yt-dlp said about it.
+    pending: Option<(String, Probe)>,
 }
 
 struct App {
@@ -76,6 +88,7 @@ struct App {
     paths: Paths,
     tracks: Rc<VecModel<TrackItem>>,
     downloads: Rc<VecModel<DownloadItem>>,
+    results: Rc<VecModel<ResultItem>>,
     mdns: RefCell<Option<ServiceDaemon>>,
     state: RefCell<State>,
 }
@@ -127,8 +140,9 @@ fn main() -> anyhow::Result<()> {
         Some(h) => h.join("data"),
         None => dirs::data_local_dir().unwrap_or_else(|| PathBuf::from(".")).join("SongsGate"),
     };
-    let paths = Paths { covers: data.join("covers"), downloads: data.join("downloads") };
+    let paths = Paths { covers: data.join("covers"), downloads: data.join("downloads"), thumbs: data.join("thumbs") };
     std::fs::create_dir_all(&paths.covers)?;
+    std::fs::create_dir_all(&paths.thumbs)?;
 
     let db = Db::open(&data.join("library.db"))?;
     let root = db
@@ -151,8 +165,10 @@ fn main() -> anyhow::Result<()> {
     let ui = AppWindow::new()?;
     let tracks = Rc::new(VecModel::<TrackItem>::default());
     let downloads = Rc::new(VecModel::<DownloadItem>::default());
+    let results = Rc::new(VecModel::<ResultItem>::default());
     ui.set_tracks(ModelRc::from(tracks.clone()));
     ui.set_downloads(ModelRc::from(downloads.clone()));
+    ui.set_results(ModelRc::from(results.clone()));
     ui.set_volume(volume);
     ui.set_shuffle(shuffle);
     ui.set_repeat_mode(repeat.as_int());
@@ -175,6 +191,7 @@ fn main() -> anyhow::Result<()> {
         paths,
         tracks,
         downloads,
+        results,
         mdns: RefCell::new(None),
         state: RefCell::new(state),
     });
@@ -232,7 +249,17 @@ fn wire(ui: &AppWindow) {
     ui.on_show_in_folder(|id| with_app(|a| a.show_in_folder(&id)));
     ui.on_import_files(|| with_app(|a| a.import_files()));
     ui.on_rescan(|| with_app(|a| a.rescan(true)));
-    ui.on_yt_fetch(|url| with_app(|a| a.yt_fetch(url.to_string())));
+    ui.on_yt_submit(|text| with_app(|a| a.yt_submit(text.to_string())));
+    ui.on_yt_open_result(|i| with_app(|a| a.yt_open_result(i as usize)));
+    ui.on_yt_pick(|i| with_app(|a| a.yt_pick(i as usize)));
+    ui.on_yt_close_picker(|| {
+        with_app(|a| {
+            let mut st = a.state.borrow_mut();
+            st.picker_gen += 1;
+            st.pending = None;
+            a.ui().set_picker_open(false);
+        })
+    });
     ui.on_update_ytdlp(|| with_app(|a| a.update_ytdlp()));
     ui.on_choose_library_folder(|| with_app(|a| a.choose_library_folder()));
     ui.on_open_library_folder(|| {
@@ -907,31 +934,202 @@ impl App {
         }
     }
 
-    fn yt_fetch(&self, url: String) {
-        let url = url.trim().to_string();
-        if url.is_empty() {
+    /// A link opens the file type choice; anything else searches YouTube.
+    fn yt_submit(&self, text: String) {
+        let text = text.trim().to_string();
+        if text.is_empty() {
             return;
         }
-        if !url.starts_with("http") {
-            self.ui().set_yt_status("That doesn't look like a link. Copy it from the browser's address bar.".into());
+        if text.starts_with("http") {
+            self.ui().set_yt_query("".into());
+            self.open_picker(text, String::new());
+        } else {
+            self.yt_search(text);
+        }
+    }
+
+    fn first_use_note(&self, doing: &str) -> slint::SharedString {
+        if self.yt.installed() { doing.into() } else { "Getting yt-dlp (first time only)…".into() }
+    }
+
+    fn yt_search(&self, query: String) {
+        let token = {
+            let mut st = self.state.borrow_mut();
+            st.search_gen += 1;
+            st.search_gen
+        };
+        self.ui().set_yt_status(self.first_use_note("Searching…"));
+        self.ui().set_yt_searching(true);
+        let yt = self.yt.clone();
+        let thumbs = self.paths.thumbs.clone();
+        self.rt.spawn(async move {
+            let res = yt.search(&query).await;
+            let hits = match res {
+                Ok(h) => h,
+                Err(e) => {
+                    return post(move |a| {
+                        a.ui().set_yt_searching(false);
+                        a.ui().set_yt_status(format!("Search failed: {e}. Updating yt-dlp often fixes this.").into());
+                    });
+                }
+            };
+            let urls: Vec<String> = hits.iter().map(|h| h.url.clone()).collect();
+            let wanted: Vec<(usize, String, PathBuf)> = hits
+                .iter()
+                .enumerate()
+                .filter(|(_, h)| !h.thumbnail.is_empty())
+                .map(|(i, h)| (i, h.thumbnail.clone(), thumbs.join(format!("{}.jpg", file_key(&h.id)))))
+                .collect();
+            post(move |a| {
+                if a.state.borrow().search_gen != token {
+                    return;
+                }
+                let ui = a.ui();
+                ui.set_yt_searching(false);
+                ui.set_yt_status(if hits.is_empty() { "No videos found." } else { "" }.into());
+                a.results.set_vec(
+                    hits.iter()
+                        .map(|h| ResultItem {
+                            title: h.title.clone().into(),
+                            channel: h.channel.clone().into(),
+                            info: h.info.clone().into(),
+                            thumb: Default::default(),
+                            has_thumb: false,
+                        })
+                        .collect::<Vec<_>>(),
+                );
+                a.state.borrow_mut().hits = hits;
+            });
+            // Fill in channels and views a few at a time, top results first.
+            for w in 0..DETAIL_WORKERS {
+                let urls: Vec<String> = urls.iter().skip(w).step_by(DETAIL_WORKERS).cloned().collect();
+                let yt = yt.clone();
+                tokio::spawn(async move {
+                    let _ = yt
+                        .details(&urls, |id, channel, views| post(move |a| a.set_details(token, &id, &channel, views)))
+                        .await;
+                });
+            }
+            for (i, url, path) in wanted {
+                tokio::spawn(async move {
+                    if !path.exists() && ytdlp::fetch_to(&url, &path).await.is_err() {
+                        return;
+                    }
+                    post(move |a| a.set_thumb(token, i, &path));
+                });
+            }
+        });
+    }
+
+    fn set_details(&self, token: u64, id: &str, channel: &str, views: Option<u64>) {
+        let updated = {
+            let mut st = self.state.borrow_mut();
+            if st.search_gen != token {
+                return;
+            }
+            st.hits.iter_mut().position(|h| h.id == id).map(|i| {
+                st.hits[i].add_details(channel, views);
+                (i, st.hits[i].clone())
+            })
+        };
+        let Some((i, hit)) = updated else { return };
+        if let Some(mut row) = self.results.row_data(i) {
+            row.channel = hit.channel.into();
+            row.info = hit.info.into();
+            self.results.set_row_data(i, row);
+        }
+    }
+
+    fn set_thumb(&self, token: u64, index: usize, path: &Path) {
+        if self.state.borrow().search_gen != token {
             return;
         }
+        let (Some(mut row), Ok(img)) = (self.results.row_data(index), slint::Image::load_from_path(path)) else { return };
+        row.thumb = img;
+        row.has_thumb = true;
+        self.results.set_row_data(index, row);
+    }
+
+    fn yt_open_result(&self, index: usize) {
+        let hit = self.state.borrow().hits.get(index).cloned();
+        if let Some(h) = hit {
+            self.open_picker(h.url, h.title);
+        }
+    }
+
+    /// Looks the link up and shows the file types and qualities it can be saved in.
+    fn open_picker(&self, url: String, title: String) {
+        let token = {
+            let mut st = self.state.borrow_mut();
+            st.picker_gen += 1;
+            st.pending = None;
+            st.picker_gen
+        };
         let ui = self.ui();
-        ui.set_yt_url("".into());
-        ui.set_yt_status(
-            if self.yt.installed() { "Looking up the link…" } else { "Getting yt-dlp (first time only)…" }.into(),
-        );
+        ui.set_picker_title(if title.is_empty() { "Looking up the link…".into() } else { title.into() });
+        ui.set_picker_note(self.first_use_note("Getting the available formats…"));
+        ui.set_picker_choices(ModelRc::new(VecModel::<ChoiceItem>::default()));
+        ui.set_picker_loading(true);
+        ui.set_picker_open(true);
+        let yt = self.yt.clone();
+        self.rt.spawn(async move {
+            let res = yt.probe(&url).await;
+            let has_ffmpeg = yt.has_ffmpeg();
+            post(move |a| {
+                if a.state.borrow().picker_gen != token {
+                    return;
+                }
+                let ui = a.ui();
+                ui.set_picker_loading(false);
+                let probe = match res {
+                    Ok(p) if !p.entries.is_empty() => p,
+                    Ok(_) => return ui.set_picker_note("No videos found at that link.".into()),
+                    Err(e) => return ui.set_picker_note(format!("Couldn't read that link: {e}").into()),
+                };
+                let items: Vec<ChoiceItem> = probe
+                    .choices
+                    .iter()
+                    .map(|c| ChoiceItem {
+                        label: c.label.clone().into(),
+                        size: if probe.is_playlist { String::new() } else { c.size_text() }.into(),
+                        note: if c.needs_ffmpeg && !has_ffmpeg { "gets ffmpeg first (about 90 MB, once)" } else { "" }.into(),
+                        video: c.video,
+                    })
+                    .collect();
+                ui.set_picker_title(probe.title.clone().into());
+                ui.set_picker_note(
+                    if probe.is_playlist {
+                        format!(
+                            "Playlist with {} videos. Each video is saved in the format you pick, and a matching playlist is made.",
+                            probe.entries.len()
+                        )
+                    } else {
+                        "Pick a file type and quality. Video files play as sound in Songs;Gate, and every file syncs to your phone.".into()
+                    }
+                    .into(),
+                );
+                ui.set_picker_choices(ModelRc::new(VecModel::from(items)));
+                a.state.borrow_mut().pending = Some((url, probe));
+            });
+        });
+    }
+
+    fn yt_pick(&self, index: usize) {
+        let Some((url, probe)) = self.state.borrow_mut().pending.take() else { return };
+        let Some(choice) = probe.choices.get(index).cloned() else { return };
+        self.ui().set_picker_open(false);
+        self.yt_download(url, probe, choice);
+    }
+
+    fn yt_download(&self, url: String, probe: Probe, choice: Choice) {
         let yt = self.yt.clone();
         let db = self.db.clone();
         let root = self.root.clone();
         let lock = self.yt_lock.clone();
         let dl_dir = self.paths.downloads.join(uuid_like());
+        // Only a deliberate choice of another format downloads a video again.
+        let same_ext = (choice != Choice::default_audio()).then(|| choice.ext.clone());
         self.rt.spawn(async move {
-            let probe = match yt.probe(&url).await {
-                Ok(p) if !p.entries.is_empty() => p,
-                Ok(_) => return post(|a| a.ui().set_yt_status("No videos found at that link.".into())),
-                Err(e) => return post(move |a| a.ui().set_yt_status(format!("Couldn't read that link: {e}").into())),
-            };
             let playlist_id = if probe.is_playlist {
                 let db = db.lock().unwrap();
                 match db.playlist_by_source(&url).ok().flatten() {
@@ -969,11 +1167,32 @@ impl App {
             });
             let base = tokio::task::spawn_blocking(move || rx.recv().unwrap_or(0)).await.unwrap_or(0);
             let _guard = lock.lock().await;
+            if choice.needs_ffmpeg && !yt.has_ffmpeg() {
+                post(|a| a.ui().set_yt_status("Getting ffmpeg (first time only)…".into()));
+                let last = std::sync::atomic::AtomicU32::new(0);
+                let got = yt
+                    .ensure_ffmpeg(|p| {
+                        let pct = (p * 100.0) as u32;
+                        if pct != last.swap(pct, std::sync::atomic::Ordering::Relaxed) {
+                            post(move |a| a.ui().set_yt_status(format!("Getting ffmpeg (first time only)… {pct}%").into()));
+                        }
+                    })
+                    .await;
+                if let Err(e) = got {
+                    let n = probe.entries.len();
+                    return post(move |a| {
+                        for k in 0..n {
+                            a.set_download(base + k, Some("Not downloaded: ffmpeg is missing".into()), Some(0.0));
+                        }
+                        a.ui().set_yt_status(format!("Couldn't get ffmpeg: {e}. Pick M4A or Opus, which don't need it.").into());
+                    });
+                }
+            }
             let (mut ok, mut skipped, mut failed) = (0, 0, 0);
             for (k, e) in probe.entries.iter().enumerate() {
                 let row = base + k;
                 // Skip videos downloaded before, on this PC or on the phone.
-                let existing = existing_download(&db.lock().unwrap(), &e.id);
+                let existing = existing_download(&db.lock().unwrap(), &e.id, same_ext.as_deref());
                 if let Some(id) = existing {
                     if let Some(pl) = &playlist_id {
                         let db = db.lock().unwrap();
@@ -989,7 +1208,7 @@ impl App {
                 post(move |a| a.set_download(row, Some("Downloading".into()), Some(0.0)));
                 let last = std::sync::atomic::AtomicU32::new(0);
                 let res = yt
-                    .download(&e.url, &dl_dir, |p| {
+                    .download(&e.url, &dl_dir, &choice, |p| {
                         let pct = (p * 100.0) as u32;
                         if pct != last.swap(pct, std::sync::atomic::Ordering::Relaxed) {
                             post(move |a| a.set_download(row, Some(format!("Downloading {pct}%")), Some(p)));
@@ -1068,13 +1287,27 @@ fn finished_message(ok: usize, skipped: usize, failed: usize) -> String {
     msg
 }
 
-/// The track already made from this YouTube video, found by the "[id]" in its file name.
-fn existing_download(db: &Db, video_id: &str) -> Option<String> {
+/// The track already made from this YouTube video, found by the "[id]" in its file name,
+/// and when `ext` is given, only a file of that type.
+fn existing_download(db: &Db, video_id: &str, ext: Option<&str>) -> Option<String> {
     if video_id.is_empty() {
         return None;
     }
     let tag = format!("[{video_id}]");
-    db.tracks().ok()?.into_iter().find(|t| t.track.file_name.contains(&tag)).map(|t| t.track.id)
+    let suffix = ext.map(|e| format!(".{}", e.to_ascii_lowercase()));
+    db.tracks()
+        .ok()?
+        .into_iter()
+        .find(|t| {
+            t.track.file_name.contains(&tag)
+                && suffix.as_ref().is_none_or(|s| t.track.file_name.to_ascii_lowercase().ends_with(s.as_str()))
+        })
+        .map(|t| t.track.id)
+}
+
+/// A video id made safe for a file name.
+fn file_key(id: &str) -> String {
+    id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
 }
 
 fn add_to_playlist(db: &Db, playlist_id: &str, track_id: &str) -> anyhow::Result<()> {

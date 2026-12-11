@@ -1,0 +1,468 @@
+﻿//! Reading yt-dlp's JSON: search results and the file types and qualities a video can be saved in.
+//! The Android app does the same in `yt/Formats.kt`; both run `docs/test-vectors/youtube.json`.
+
+use serde_json::Value;
+
+/// One way to save a video: what to pass to yt-dlp and what comes out.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Choice {
+    pub label: String,
+    pub video: bool,
+    /// The extension of the saved file.
+    pub ext: String,
+    /// Bytes, when yt-dlp knows or it can be worked out from the bitrate.
+    pub size: Option<u64>,
+    /// The size is an estimate.
+    pub approx: bool,
+    /// yt-dlp's `-f` value.
+    pub format: String,
+    /// Always passed to yt-dlp.
+    pub args: Vec<String>,
+    /// Merging or converting needs ffmpeg.
+    pub needs_ffmpeg: bool,
+}
+
+const MP3_RATES: [u64; 3] = [320, 192, 128];
+const PRESET_HEIGHTS: [u32; 4] = [1080, 720, 480, 360];
+
+fn args(a: &[&str]) -> Vec<String> {
+    a.iter().map(|s| s.to_string()).collect()
+}
+
+impl Choice {
+    /// Best audio as m4a: what downloads use when no choice was made, since m4a plays on both devices.
+    pub fn default_audio() -> Choice {
+        Choice {
+            label: "M4A · best quality".into(),
+            video: false,
+            ext: "m4a".into(),
+            size: None,
+            approx: false,
+            format: "bestaudio[ext=m4a]/bestaudio/best".into(),
+            args: vec![],
+            needs_ffmpeg: false,
+        }
+    }
+
+    fn mp3(kbps: u64, duration: Option<f64>) -> Choice {
+        Choice {
+            label: format!("MP3 · {kbps} kbps"),
+            video: false,
+            ext: "mp3".into(),
+            size: duration.map(|d| (kbps as f64 * 125.0 * d).round() as u64),
+            approx: true,
+            format: "bestaudio".into(),
+            args: args(&["-x", "--audio-format", "mp3", "--audio-quality", &format!("{kbps}K")]),
+            needs_ffmpeg: true,
+        }
+    }
+
+    /// The size as people read it, e.g. "≈ 41.2 MB".
+    pub fn size_text(&self) -> String {
+        match self.size {
+            Some(s) if self.approx => format!("≈ {}", fmt_size(s)),
+            Some(s) => fmt_size(s),
+            None => "size varies".into(),
+        }
+    }
+}
+
+/// Choices without sizes, for a whole playlist.
+pub fn playlist_presets() -> Vec<Choice> {
+    let mut v = vec![Choice::default_audio()];
+    v.extend(MP3_RATES.iter().map(|&k| Choice::mp3(k, None)));
+    v.push(Choice {
+        label: "Opus · best quality".into(),
+        video: false,
+        ext: "webm".into(),
+        size: None,
+        approx: false,
+        format: "bestaudio[acodec=opus]/bestaudio".into(),
+        args: vec![],
+        needs_ffmpeg: false,
+    });
+    for h in PRESET_HEIGHTS {
+        v.push(Choice {
+            label: format!("MP4 · up to {h}p"),
+            video: true,
+            ext: "mp4".into(),
+            size: None,
+            approx: false,
+            format: format!("bv*[ext=mp4][vcodec^=avc1][height<={h}]+ba[ext=m4a]/b[ext=mp4][height<={h}]/b[height<={h}]"),
+            args: args(&["--merge-output-format", "mp4"]),
+            needs_ffmpeg: true,
+        });
+    }
+    for h in [1080, 720] {
+        v.push(Choice {
+            label: format!("WebM · up to {h}p"),
+            video: true,
+            ext: "webm".into(),
+            size: None,
+            approx: false,
+            format: format!("bv*[ext=webm][height<={h}]+ba[ext=webm]/b[ext=webm][height<={h}]/b[height<={h}]"),
+            args: args(&["--merge-output-format", "webm"]),
+            needs_ffmpeg: true,
+        });
+    }
+    v
+}
+
+fn s<'a>(f: &'a Value, k: &str) -> &'a str {
+    f[k].as_str().unwrap_or("")
+}
+
+fn has(f: &Value, k: &str) -> bool {
+    let c = s(f, k);
+    !c.is_empty() && c != "none"
+}
+
+/// Bytes and whether that is an estimate.
+fn size_of(f: &Value, duration: Option<f64>) -> Option<(u64, bool)> {
+    if let Some(n) = f["filesize"].as_f64().filter(|n| *n > 0.0) {
+        return Some((n as u64, false));
+    }
+    if let Some(n) = f["filesize_approx"].as_f64().filter(|n| *n > 0.0) {
+        return Some((n as u64, true));
+    }
+    let kbps = f["tbr"].as_f64().or_else(|| f["abr"].as_f64())?;
+    Some(((kbps * 125.0 * duration?).round() as u64, true))
+}
+
+fn add(a: Option<(u64, bool)>, b: Option<(u64, bool)>) -> Option<(u64, bool)> {
+    match (a, b) {
+        (Some((x, p)), Some((y, q))) => Some((x + y, p || q)),
+        _ => None,
+    }
+}
+
+fn rank(f: &Value, duration: Option<f64>) -> f64 {
+    f["abr"].as_f64().or_else(|| f["tbr"].as_f64()).unwrap_or(0.0) * 1e9
+        + size_of(f, duration).map(|s| s.0 as f64).unwrap_or(0.0) / 1e6
+}
+
+/// Audio-only formats with the given codec, best first, one per bitrate.
+fn audio_formats<'a>(formats: &'a [Value], codec: &str, duration: Option<f64>) -> Vec<&'a Value> {
+    let mut v: Vec<&Value> = formats
+        .iter()
+        .filter(|f| !has(f, "vcodec") && s(f, "acodec").starts_with(codec) && !s(f, "format_id").contains("drc"))
+        .collect();
+    v.sort_by(|a, b| rank(b, duration).total_cmp(&rank(a, duration)));
+    let mut seen = vec![];
+    v.retain(|f| {
+        let k = f["abr"].as_f64().unwrap_or(0.0).round() as i64;
+        let fresh = !seen.contains(&k);
+        seen.push(k);
+        fresh
+    });
+    v
+}
+
+fn video_choices(formats: &[Value], duration: Option<f64>, ext: &str, name: &str, codecs: &[&str], audio: Option<&Value>) -> Vec<Choice> {
+    let candidates: Vec<&Value> = formats
+        .iter()
+        .filter(|f| s(f, "ext") == ext && codecs.iter().any(|c| s(f, "vcodec").starts_with(c)) && f["height"].as_u64().is_some())
+        .collect();
+    let mut heights: Vec<u64> = candidates.iter().filter_map(|f| f["height"].as_u64()).collect();
+    heights.sort_unstable_by(|a, b| b.cmp(a));
+    heights.dedup();
+    heights
+        .into_iter()
+        .filter_map(|h| {
+            let at: Vec<&Value> = candidates.iter().copied().filter(|f| f["height"].as_u64() == Some(h)).collect();
+            fn best(list: Vec<&Value>, duration: Option<f64>) -> Option<&Value> {
+                list.into_iter().max_by(|a, b| rank(a, duration).total_cmp(&rank(b, duration)))
+            }
+            // A format with sound needs no merging, so it works without ffmpeg.
+            if let Some(f) = best(at.iter().copied().filter(|f| has(f, "acodec")).collect(), duration) {
+                let size = size_of(f, duration);
+                return Some(Choice {
+                    label: format!("{name} · {h}p"),
+                    video: true,
+                    ext: ext.into(),
+                    size: size.map(|s| s.0),
+                    approx: size.is_some_and(|s| s.1),
+                    format: s(f, "format_id").into(),
+                    args: vec![],
+                    needs_ffmpeg: false,
+                });
+            }
+            let f = best(at, duration)?;
+            let (fmt, size) = match audio {
+                Some(a) => (format!("{}+{}", s(f, "format_id"), s(a, "format_id")), add(size_of(f, duration), size_of(a, duration))),
+                None => (format!("{}+bestaudio", s(f, "format_id")), None),
+            };
+            Some(Choice {
+                label: format!("{name} · {h}p"),
+                video: true,
+                ext: ext.into(),
+                size: size.map(|s| s.0),
+                approx: size.is_some_and(|s| s.1),
+                format: fmt,
+                args: args(&["--merge-output-format", ext]),
+                needs_ffmpeg: true,
+            })
+        })
+        .collect()
+}
+
+/// The file types and qualities offered for one video, from `yt-dlp -J`: audio first, then video.
+pub fn video_choices_from(v: &Value) -> Vec<Choice> {
+    let duration = v["duration"].as_f64();
+    let empty = vec![];
+    let formats: Vec<Value> = v["formats"]
+        .as_array()
+        .unwrap_or(&empty)
+        .iter()
+        .filter(|f| {
+            let p = s(f, "protocol");
+            !p.starts_with("m3u8") && p != "mhtml" && !s(f, "format_id").is_empty()
+        })
+        .cloned()
+        .collect();
+    let m4a = audio_formats(&formats, "mp4a", duration);
+    let opus = audio_formats(&formats, "opus", duration);
+    let audio_choice = |f: &Value, name: &str| {
+        let size = size_of(f, duration);
+        Choice {
+            label: format!("{name} · {} kbps", f["abr"].as_f64().unwrap_or(0.0).round() as i64),
+            video: false,
+            ext: s(f, "ext").into(),
+            size: size.map(|s| s.0),
+            approx: size.is_some_and(|s| s.1),
+            format: s(f, "format_id").into(),
+            args: vec![],
+            needs_ffmpeg: false,
+        }
+    };
+    if formats.is_empty() {
+        return vec![Choice::default_audio()];
+    }
+    let mut out: Vec<Choice> = m4a.iter().map(|f| audio_choice(f, "M4A")).collect();
+    out.extend(MP3_RATES.iter().map(|&k| Choice::mp3(k, duration)));
+    out.extend(opus.iter().map(|f| audio_choice(f, "Opus")));
+    out.extend(video_choices(&formats, duration, "mp4", "MP4", &["avc1"], m4a.first().copied()));
+    out.extend(video_choices(&formats, duration, "webm", "WebM", &["vp9", "vp09"], opus.first().copied()));
+    out
+}
+
+/// A video found by a search.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hit {
+    pub id: String,
+    pub url: String,
+    pub title: String,
+    pub channel: String,
+    /// Views and length, e.g. "1.5M views · 3:33".
+    pub info: String,
+    pub thumbnail: String,
+    pub views: Option<u64>,
+    pub duration: Option<f64>,
+}
+
+/// What `yt-dlp -O` prints per video to fill in a search result: flat searches no longer carry
+/// the channel or the views.
+pub const DETAILS_TEMPLATE: &str = "%(id)s\t%(channel,uploader|)s\t%(view_count|)s";
+
+/// The video id, channel and views from one line printed with [`DETAILS_TEMPLATE`].
+pub fn parse_details(line: &str) -> Option<(String, String, Option<u64>)> {
+    let mut p = line.trim_end_matches(['\r', '\n']).split('\t');
+    let id = p.next()?.trim();
+    let channel = p.next()?.trim();
+    let views = p.next()?.trim().parse().ok();
+    if id.is_empty() {
+        return None;
+    }
+    let channel = if channel == "NA" { "" } else { channel };
+    Some((id.to_string(), channel.to_string(), views))
+}
+
+fn info_text(views: Option<u64>, duration: Option<f64>) -> String {
+    let mut info = vec![];
+    if let Some(n) = views {
+        info.push(fmt_views(n));
+    }
+    if let Some(d) = duration.filter(|d| *d > 0.0) {
+        info.push(fmt_duration(d));
+    }
+    info.join(" · ")
+}
+
+impl Hit {
+    /// Adds what a details lookup found, keeping what the search already had.
+    pub fn add_details(&mut self, channel: &str, views: Option<u64>) {
+        if !channel.is_empty() {
+            self.channel = channel.to_string();
+        }
+        if views.is_some() {
+            self.views = views;
+        }
+        self.info = info_text(self.views, self.duration);
+    }
+}
+
+/// Videos from `yt-dlp -J --flat-playlist "ytsearchN:…"`.
+pub fn parse_search(v: &Value) -> Vec<Hit> {
+    let empty = vec![];
+    v["entries"]
+        .as_array()
+        .unwrap_or(&empty)
+        .iter()
+        .filter_map(|e| {
+            let id = s(e, "id");
+            let title = s(e, "title");
+            let url = s(e, "url");
+            if id.is_empty() || title == "[Private video]" || title == "[Deleted video]" {
+                return None;
+            }
+            // Searches can also return channels and playlists.
+            if s(e, "ie_key") == "YoutubeTab" || url.contains("/channel/") || url.contains("/playlist") {
+                return None;
+            }
+            let url = if url.starts_with("http") { url.to_string() } else { format!("https://www.youtube.com/watch?v={id}") };
+            let thumbnail = if id.len() == 11 && url.contains("youtube.com/") {
+                // A small JPEG that always exists; the listed ones are often WebP.
+                format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg")
+            } else {
+                e["thumbnails"].as_array().and_then(|t| t.last()).map(|t| s(t, "url").to_string()).unwrap_or_default()
+            };
+            let views = e["view_count"].as_u64();
+            let duration = e["duration"].as_f64();
+            let channel = ["channel", "uploader"].iter().map(|k| s(e, k)).find(|c| !c.is_empty()).unwrap_or("");
+            Some(Hit {
+                id: id.into(),
+                url,
+                title: if title.is_empty() { "Untitled".into() } else { title.into() },
+                channel: channel.into(),
+                info: info_text(views, duration),
+                thumbnail,
+                views,
+                duration,
+            })
+        })
+        .collect()
+}
+
+pub fn fmt_size(bytes: u64) -> String {
+    const MB: f64 = 1024.0 * 1024.0;
+    let b = bytes as f64;
+    if b < MB {
+        format!("{:.0} KB", b / 1024.0)
+    } else if b < 1024.0 * MB {
+        format!("{:.1} MB", b / MB)
+    } else {
+        format!("{:.2} GB", b / (1024.0 * MB))
+    }
+}
+
+/// "1 view", "999 views", "1.2K views", "12K views", "1.5M views". Rounds down, like YouTube.
+pub fn fmt_views(n: u64) -> String {
+    if n == 1 {
+        return "1 view".into();
+    }
+    let (unit, suffix) = match n {
+        0..=999 => return format!("{n} views"),
+        1_000..=999_999 => (1_000, "K"),
+        1_000_000..=999_999_999 => (1_000_000, "M"),
+        _ => (1_000_000_000, "B"),
+    };
+    let tenths = n * 10 / unit;
+    if tenths < 100 && !tenths.is_multiple_of(10) {
+        format!("{}.{}{suffix} views", tenths / 10, tenths % 10)
+    } else {
+        format!("{}{suffix} views", tenths / 10)
+    }
+}
+
+pub fn fmt_duration(secs: f64) -> String {
+    let s = secs.round() as u64;
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vectors() -> Value {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/test-vectors/youtube.json");
+        serde_json::from_str(&std::fs::read_to_string(path).expect("read youtube.json")).unwrap()
+    }
+
+    #[test]
+    fn offers_the_expected_choices() {
+        let t = vectors();
+        let got = video_choices_from(&t["video"]);
+        let want = t["choices"].as_array().unwrap();
+        assert_eq!(got.len(), want.len(), "{got:#?}");
+        for (g, w) in got.iter().zip(want) {
+            assert_eq!(g.label, s(w, "label"));
+            assert_eq!(g.video, w["video"].as_bool().unwrap(), "{}", g.label);
+            assert_eq!(g.ext, s(w, "ext"), "{}", g.label);
+            assert_eq!(g.format, s(w, "format"), "{}", g.label);
+            assert_eq!(g.size, w["size"].as_u64(), "{}", g.label);
+            assert_eq!(g.approx, w["approx"].as_bool().unwrap(), "{}", g.label);
+            assert_eq!(g.needs_ffmpeg, w["needs_ffmpeg"].as_bool().unwrap(), "{}", g.label);
+        }
+        assert_eq!(got[2].args, ["-x", "--audio-format", "mp3", "--audio-quality", "320K"]);
+        assert_eq!(got[7].args, ["--merge-output-format", "mp4"]);
+    }
+
+    #[test]
+    fn falls_back_to_best_audio_without_formats() {
+        assert_eq!(video_choices_from(&serde_json::json!({"title": "x"})), vec![Choice::default_audio()]);
+    }
+
+    #[test]
+    fn parses_search_results() {
+        let t = vectors();
+        let got = parse_search(&t["search"]);
+        let want = t["hits"].as_array().unwrap();
+        assert_eq!(got.len(), want.len());
+        for (g, w) in got.iter().zip(want) {
+            assert_eq!(g.id, s(w, "id"));
+            assert_eq!(g.url, s(w, "url"));
+            assert_eq!(g.title, s(w, "title"));
+            assert_eq!(g.channel, s(w, "channel"));
+            assert_eq!(g.info, s(w, "info"));
+            assert_eq!(g.thumbnail, s(w, "thumbnail"));
+        }
+    }
+
+    #[test]
+    fn fills_in_details() {
+        let t = vectors();
+        let mut hits = parse_search(&t["search"]);
+        for c in t["details"].as_array().unwrap() {
+            let (id, channel, views) = parse_details(c["line"].as_str().unwrap()).unwrap();
+            assert_eq!(id, s(c, "id"));
+            assert_eq!(channel, s(c, "channel"));
+            assert_eq!(views, c["views"].as_u64());
+            let hit = hits.iter_mut().find(|h| h.id == id).unwrap();
+            hit.add_details(&channel, views);
+            assert_eq!(hit.channel, s(c, "then_channel"));
+            assert_eq!(hit.info, s(c, "then_info"));
+        }
+        assert_eq!(parse_details("\tx\t1"), None);
+    }
+
+    #[test]
+    fn formats_sizes_and_views() {
+        let t = vectors();
+        for c in t["sizes"].as_array().unwrap() {
+            assert_eq!(fmt_size(c[0].as_u64().unwrap()), c[1].as_str().unwrap());
+        }
+        for c in t["views"].as_array().unwrap() {
+            assert_eq!(fmt_views(c[0].as_u64().unwrap()), c[1].as_str().unwrap());
+        }
+        assert_eq!(fmt_duration(3725.0), "1:02:05");
+    }
+
+    #[test]
+    fn presets_cover_audio_and_video() {
+        let p = playlist_presets();
+        assert_eq!(p[0], Choice::default_audio());
+        assert!(p.iter().any(|c| c.ext == "mp3" && c.needs_ffmpeg));
+        assert!(p.iter().any(|c| c.video && c.ext == "mp4"));
+        assert!(p.iter().all(|c| c.size.is_none()));
+    }
+}

@@ -1,0 +1,57 @@
+{
+  "_comment": "yt-dlp output and what both apps make of it: the format choices offered for a video, search results, and display strings. Rust: songsgate-core/src/youtube.rs. Kotlin: yt/Formats.kt.",
+  "video": {
+    "id": "dQw4w9WgXcQ",
+    "title": "Song",
+    "duration": 200,
+    "formats": [
+      {"format_id": "sb0", "ext": "mhtml", "vcodec": "none", "acodec": "none", "protocol": "mhtml"},
+      {"format_id": "139", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.5", "abr": 48.8, "filesize": 1220000, "protocol": "https"},
+      {"format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 129.5, "filesize": 3240000, "protocol": "https"},
+      {"format_id": "140-drc", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 129.5, "filesize": 3240000, "protocol": "https"},
+      {"format_id": "250", "ext": "webm", "vcodec": "none", "acodec": "opus", "abr": 70.1, "tbr": 70.1, "protocol": "https"},
+      {"format_id": "251", "ext": "webm", "vcodec": "none", "acodec": "opus", "abr": 135.2, "filesize_approx": 3400000, "protocol": "https"},
+      {"format_id": "91", "ext": "mp4", "vcodec": "avc1.4d400c", "acodec": "mp4a.40.5", "height": 144, "protocol": "m3u8_native"},
+      {"format_id": "18", "ext": "mp4", "vcodec": "avc1.42001E", "acodec": "mp4a.40.2", "height": 360, "tbr": 600, "filesize": 15000000, "protocol": "https"},
+      {"format_id": "134", "ext": "mp4", "vcodec": "avc1.4d401e", "acodec": "none", "height": 360, "tbr": 300, "filesize": 7000000, "protocol": "https"},
+      {"format_id": "136", "ext": "mp4", "vcodec": "avc1.4d401f", "acodec": "none", "height": 720, "tbr": 900, "filesize": 20000000, "protocol": "https"},
+      {"format_id": "137", "ext": "mp4", "vcodec": "avc1.640028", "acodec": "none", "height": 1080, "tbr": 1800, "filesize": 40000000, "protocol": "https"},
+      {"format_id": "399", "ext": "mp4", "vcodec": "av01.0.08M.08", "acodec": "none", "height": 1080, "filesize": 30000000, "protocol": "https"},
+      {"format_id": "247", "ext": "webm", "vcodec": "vp9", "acodec": "none", "height": 720, "filesize": 18000000, "protocol": "https"},
+      {"format_id": "248", "ext": "webm", "vcodec": "vp9", "acodec": "none", "height": 1080, "filesize_approx": 35000000, "protocol": "https"}
+    ]
+  },
+  "choices": [
+    {"label": "M4A · 130 kbps", "video": false, "ext": "m4a", "format": "140", "size": 3240000, "approx": false, "needs_ffmpeg": false},
+    {"label": "M4A · 49 kbps", "video": false, "ext": "m4a", "format": "139", "size": 1220000, "approx": false, "needs_ffmpeg": false},
+    {"label": "MP3 · 320 kbps", "video": false, "ext": "mp3", "format": "bestaudio", "size": 8000000, "approx": true, "needs_ffmpeg": true},
+    {"label": "MP3 · 192 kbps", "video": false, "ext": "mp3", "format": "bestaudio", "size": 4800000, "approx": true, "needs_ffmpeg": true},
+    {"label": "MP3 · 128 kbps", "video": false, "ext": "mp3", "format": "bestaudio", "size": 3200000, "approx": true, "needs_ffmpeg": true},
+    {"label": "Opus · 135 kbps", "video": false, "ext": "webm", "format": "251", "size": 3400000, "approx": true, "needs_ffmpeg": false},
+    {"label": "Opus · 70 kbps", "video": false, "ext": "webm", "format": "250", "size": 1752500, "approx": true, "needs_ffmpeg": false},
+    {"label": "MP4 · 1080p", "video": true, "ext": "mp4", "format": "137+140", "size": 43240000, "approx": false, "needs_ffmpeg": true},
+    {"label": "MP4 · 720p", "video": true, "ext": "mp4", "format": "136+140", "size": 23240000, "approx": false, "needs_ffmpeg": true},
+    {"label": "MP4 · 360p", "video": true, "ext": "mp4", "format": "18", "size": 15000000, "approx": false, "needs_ffmpeg": false},
+    {"label": "WebM · 1080p", "video": true, "ext": "webm", "format": "248+251", "size": 38400000, "approx": true, "needs_ffmpeg": true},
+    {"label": "WebM · 720p", "video": true, "ext": "webm", "format": "247+251", "size": 21400000, "approx": true, "needs_ffmpeg": true}
+  ],
+  "search": {
+    "_type": "playlist",
+    "entries": [
+      {"id": "dQw4w9WgXcQ", "title": "Song A", "channel": "Chan", "view_count": 1500000, "duration": 213.0, "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"},
+      {"id": "abc", "title": "Song B", "uploader": "Up", "url": "https://example.com/abc", "thumbnails": [{"url": "https://img.example.com/1.jpg"}, {"url": "https://img.example.com/2.jpg"}]},
+      {"id": "zz", "title": "[Private video]", "url": "https://www.youtube.com/watch?v=zz"},
+      {"id": "UCx", "title": "A channel", "ie_key": "YoutubeTab", "url": "https://www.youtube.com/channel/UCx"}
+    ]
+  },
+  "hits": [
+    {"id": "dQw4w9WgXcQ", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "title": "Song A", "channel": "Chan", "info": "1.5M views · 3:33", "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg"},
+    {"id": "abc", "url": "https://example.com/abc", "title": "Song B", "channel": "Up", "info": "", "thumbnail": "https://img.example.com/2.jpg"}
+  ],
+  "details": [
+    {"line": "abc\tLofi Girl\t59252631", "id": "abc", "channel": "Lofi Girl", "views": 59252631, "then_channel": "Lofi Girl", "then_info": "59M views"},
+    {"line": "dQw4w9WgXcQ\t\t\r", "id": "dQw4w9WgXcQ", "channel": "", "views": null, "then_channel": "Chan", "then_info": "1.5M views · 3:33"}
+  ],
+  "sizes": [[900000, "879 KB"], [3240000, "3.1 MB"], [43240000, "41.2 MB"], [2147483648, "2.00 GB"]],
+  "views": [[1, "1 view"], [999, "999 views"], [1000, "1K views"], [1234, "1.2K views"], [12345, "12K views"], [999999, "999K views"], [1500000, "1.5M views"], [2300000000, "2.3B views"]]
+}
