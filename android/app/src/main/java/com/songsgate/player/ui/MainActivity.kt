@@ -44,7 +44,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        (application as SongsGateApp).sync.syncNow(quiet = true)
+        val sync = (application as SongsGateApp).sync
+        sync.syncNow(quiet = true)
+        sync.startLive()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        (application as SongsGateApp).sync.stopLive()
     }
 
     private fun handleIntent(i: Intent?) {

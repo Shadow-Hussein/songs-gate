@@ -11,12 +11,17 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.songsgate.player.SongsGateApp
 import com.songsgate.player.data.Library
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -42,8 +47,12 @@ class SyncManager(private val context: Context, private val library: Library, pr
     private val _ui = MutableStateFlow(SyncUi())
     val ui: StateFlow<SyncUi> = _ui
 
+    private var live: Job? = null
+    private var soon: Job? = null
+
     init {
         refreshUi()
+        library.onLocalChange = ::changedLocally
     }
 
     private fun refreshUi(message: String? = null, running: Boolean = false) {
@@ -67,14 +76,59 @@ class SyncManager(private val context: Context, private val library: Library, pr
         runCatching {
             lock.withLock { client.pair(host.trim(), port, code, deviceName) }
             schedulePeriodic(context)
+            startLive()
             refreshUi("Paired. Syncing…")
         }.onFailure { refreshUi(it.message ?: "Pairing failed") }.map { syncNow() }
     }
 
     fun unpair() {
+        stopLive()
         client.unpair()
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
         refreshUi("Unpaired")
+    }
+
+    /**
+     * While the app is on screen, keeps a `GET /wait` request open so a change on the PC, or
+     * Sync now clicked there, starts a sync here within a second or two.
+     */
+    fun startLive() {
+        if (live?.isActive == true || client.hub == null) return
+        live = scope.launch(Dispatchers.IO) {
+            var token: String? = null
+            var failures = 0
+            while (isActive && client.hub != null) {
+                val next = try {
+                    runInterruptible { client.waitForChange(token) }.also { failures = 0 }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // The PC is closed or out of reach: try again, more slowly each time.
+                    failures++
+                    delay(minOf(60_000L, 5_000L * failures))
+                    continue
+                }
+                if (next == null) break // a PC without /wait
+                if (token != null && next != token) runOnce(quiet = true)
+                token = next
+            }
+        }
+    }
+
+    fun stopLive() {
+        live?.cancel()
+        live = null
+    }
+
+    /** The user changed the library here: sync a few seconds later, so a burst of edits goes in one run. */
+    private fun changedLocally() {
+        if (client.hub == null) return
+        soon?.cancel()
+        soon = scope.launch {
+            delay(3_000)
+            // Started apart from `soon`, so a later edit can't cancel a run halfway.
+            scope.launch { runOnce(quiet = true) }
+        }
     }
 
     /** Starts a sync in the background unless one is running. */

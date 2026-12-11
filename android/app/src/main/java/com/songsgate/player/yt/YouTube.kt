@@ -157,7 +157,7 @@ class YouTube(private val context: Context, private val library: Library, privat
                 // Skip videos downloaded before, on this phone or on the PC.
                 val existing = existingDownload(e.id, sameExt)
                 if (existing != null) {
-                    playlistId?.let { library.addToPlaylist(it, existing) }
+                    playlistId?.let { library.addToPlaylist(it, listOf(existing)) }
                     setItem(key, "Already in your library", 1f)
                     skipped++
                     return@forEachIndexed
@@ -170,7 +170,7 @@ class YouTube(private val context: Context, private val library: Library, privat
                     }
                     val existed = library.db.track(Library.hashFile(file).first)?.let { !it.track.deleted && it.path != null } == true
                     val id = library.importFile(file, meta)
-                    playlistId?.let { library.addToPlaylist(it, id) }
+                    playlistId?.let { library.addToPlaylist(it, listOf(id)) }
                     setItem(key, if (existed) "Already in your library" else "Done", 1f)
                     if (existed) skipped++ else ok++
                 } catch (ex: Exception) {

@@ -122,6 +122,22 @@ class SyncClient(
         hub?.let { hub = it.copy(host = host, port = port) }
     }
 
+    /**
+     * `GET /wait`: returns the hub's token once it differs from `after` (the PC changed something or
+     * asked for a sync), or after about 25 seconds. Null when the PC is too old to offer it.
+     */
+    fun waitForChange(after: String?): String? {
+        val h = hub ?: throw SyncException("Not paired with a PC yet")
+        val query = after?.let { "?after=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: ""
+        val req = Request.Builder().url("${base(h.host, h.port)}/wait$query")
+            .header("Authorization", "Bearer ${h.token}").build()
+        http.newCall(req).execute().use { res ->
+            if (res.code == 404) return null
+            if (!res.isSuccessful) throw SyncException("The PC answered with error ${res.code}")
+            return JSONObject(res.body!!.string()).getString("token")
+        }
+    }
+
     /** One full sync run. `progress` receives short status lines. */
     fun sync(progress: (String) -> Unit = {}): SyncResult {
         val h = hub ?: throw SyncException("Not paired with a PC yet")

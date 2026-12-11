@@ -396,6 +396,18 @@ impl Db {
         Ok((cursor, ChangeSet { tracks, playlists }))
     }
 
+    /// The highest seq among versions not made by `device`: it grows exactly when
+    /// `changes_since` would have something new for that device.
+    pub fn latest_seq_from_others(&self, device: &str) -> Result<i64> {
+        let v: Option<i64> = self.conn.query_row(
+            "SELECT MAX(m) FROM (SELECT MAX(seq) AS m FROM tracks WHERE updated_by <> ?1
+               UNION ALL SELECT MAX(seq) FROM playlists WHERE updated_by <> ?1)",
+            [device],
+            |r| r.get(0),
+        )?;
+        Ok(v.unwrap_or(0))
+    }
+
     /// Merges remote records with the last-writer-wins rule.
     pub fn apply_remote(&self, changes: &ChangeSet, mode: SeqMode) -> Result<Applied> {
         let tx = self.conn.unchecked_transaction()?;
@@ -529,6 +541,8 @@ mod tests {
         assert_eq!(hub.apply_remote(&mine, SeqMode::Bump).unwrap().count, 2);
         // pushing again is a no-op
         assert_eq!(hub.apply_remote(&mine, SeqMode::Bump).unwrap().count, 0);
+        let others = hub.latest_seq_from_others(phone.device_id()).unwrap();
+        assert!(others > 0 && others < hub.max_seq().unwrap(), "the phone's own pushes don't count");
         assert_eq!(hub.tracks().unwrap().len(), 2);
         assert_eq!(phone.tracks().unwrap().len(), 2);
         assert!(hub.playlist(&pl.id).unwrap().is_some());
@@ -540,6 +554,7 @@ mod tests {
 
         // deletion on the hub reaches the phone and removes its file
         hub.delete_track("p").unwrap();
+        assert!(hub.latest_seq_from_others(phone.device_id()).unwrap() > others);
         let (_, ch) = hub.changes_since(cursor, phone.device_id()).unwrap();
         let applied = phone.apply_remote(&ch, SeqMode::Zero).unwrap();
         assert_eq!(applied.removed_paths, vec!["/p.mp3".to_string()]);

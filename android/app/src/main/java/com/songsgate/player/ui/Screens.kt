@@ -5,9 +5,11 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,8 +31,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
@@ -41,9 +45,11 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -51,6 +57,7 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -191,22 +198,38 @@ fun fmtMs(ms: Long): String {
 
 internal fun toast(ctx: android.content.Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
+/**
+ * One song. Long-press starts selecting; while selecting, a tap toggles the row instead of
+ * playing it (so songs still waiting for sync can be selected too).
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TrackRowItem(
     row: TrackRow,
     playing: Boolean,
     onClick: () -> Unit,
+    selecting: Boolean = false,
+    checked: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     menu: @Composable (close: () -> Unit) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val missing = row.path == null
     ListItem(
-        modifier = Modifier.clickable(enabled = !missing, onClick = onClick),
+        modifier = Modifier.combinedClickable(
+            onClick = { if (selecting || !missing) onClick() },
+            onLongClick = onLongClick,
+            onLongClickLabel = "Select",
+        ),
         leadingContent = {
-            Icon(
-                if (playing) Icons.Filled.GraphicEq else Icons.Filled.MusicNote, null,
-                tint = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (selecting) {
+                Checkbox(checked = checked, onCheckedChange = null)
+            } else {
+                Icon(
+                    if (playing) Icons.Filled.GraphicEq else Icons.Filled.MusicNote, null,
+                    tint = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
         headlineContent = {
             Text(
@@ -226,33 +249,70 @@ private fun TrackRowItem(
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (row.track.durationMs > 0) Text(fmtMs(row.track.durationMs), style = MaterialTheme.typography.bodySmall)
-                Box {
-                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, "More") }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) { menu { menuOpen = false } }
+                if (!selecting) {
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) { menu { menuOpen = false } }
+                    }
                 }
             }
         },
-        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+        colors = ListItemDefaults.colors(
+            containerColor = if (checked) MaterialTheme.colorScheme.secondaryContainer
+            else androidx.compose.ui.graphics.Color.Transparent,
+        ),
     )
 }
 
+/** Replaces the header while songs are selected. */
 @Composable
-private fun AddToPlaylistDialog(app: SongsGateApp, trackId: String, onDone: () -> Unit) {
+private fun SelectionBar(count: Int, onClose: () -> Unit, onSelectAll: () -> Unit, actions: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Stop selecting") }
+        Text(
+            "$count selected", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onSelectAll) { Icon(Icons.Filled.SelectAll, "Select all") }
+        actions()
+    }
+}
+
+private fun songs(n: Int) = if (n == 1) "1 song" else "$n songs"
+
+@Composable
+private fun AddToPlaylistDialog(
+    app: SongsGateApp,
+    trackIds: List<String>,
+    exclude: String? = null,
+    onDone: (added: Boolean) -> Unit,
+) {
     val ctx = LocalContext.current
-    val playlists by app.library.playlists.collectAsStateWithLifecycle()
+    val all by app.library.playlists.collectAsStateWithLifecycle()
+    val playlists = all.filter { it.id != exclude }
     var newName by remember { mutableStateOf("") }
     AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text("Add to playlist") },
+        onDismissRequest = { onDone(false) },
+        title = { Text(if (trackIds.size == 1) "Add to playlist" else "Add ${trackIds.size} songs to playlist") },
         text = {
             Column {
                 playlists.forEach { p ->
                     Text(
                         p.name,
                         Modifier.fillMaxWidth().clickable {
-                            val added = app.library.addToPlaylist(p.id, trackId)
-                            toast(ctx, if (added) "Added to ${p.name}" else "Already in ${p.name}")
-                            onDone()
+                            val added = app.library.addToPlaylist(p.id, trackIds)
+                            val asked = trackIds.distinct().size
+                            toast(ctx, when {
+                                added == 0 && asked == 1 -> "Already in ${p.name}"
+                                added == 0 -> "All of them are already in ${p.name}"
+                                added == 1 && asked == 1 -> "Added to ${p.name}"
+                                added == asked -> "Added ${songs(added)} to ${p.name}"
+                                else -> "Added ${songs(added)} to ${p.name} (${asked - added} already there)"
+                            })
+                            onDone(true)
                         }.padding(vertical = 12.dp),
                         style = MaterialTheme.typography.bodyLarge,
                     )
@@ -266,12 +326,12 @@ private fun AddToPlaylistDialog(app: SongsGateApp, trackId: String, onDone: () -
         confirmButton = {
             TextButton(enabled = newName.isNotBlank(), onClick = {
                 val p = app.library.createPlaylist(newName)
-                app.library.addToPlaylist(p.id, trackId)
-                toast(ctx, "Added to ${p.name}")
-                onDone()
+                val added = app.library.addToPlaylist(p.id, trackIds)
+                toast(ctx, if (added == 1) "Added to ${p.name}" else "Added ${songs(added)} to ${p.name}")
+                onDone(true)
             }) { Text("Create and add") }
         },
-        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = { onDone(false) }) { Text("Cancel") } },
     )
 }
 
@@ -309,9 +369,20 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
     val rows by app.library.tracks.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var addFor by remember { mutableStateOf<String?>(null) }
-    var deleteFor by remember { mutableStateOf<TrackRow?>(null) }
+    var addFor by remember { mutableStateOf<List<String>?>(null) }
+    var deleteFor by remember { mutableStateOf<List<TrackRow>?>(null) }
     var finding by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    val selecting = selected.isNotEmpty()
+    // Songs deleted by a sync drop out of the selection.
+    LaunchedEffect(rows) {
+        val live = rows.mapTo(HashSet()) { it.track.id }
+        selected = selected.filterTo(HashSet()) { it in live }
+    }
+    BackHandler(enabled = selecting) { selected = emptySet() }
+    fun toggle(id: String) {
+        selected = if (id in selected) selected - id else selected + id
+    }
     val shown = remember(rows, query) {
         val q = query.trim().lowercase()
         if (q.isEmpty()) rows
@@ -335,7 +406,20 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
         return
     }
     Column {
-        Header("Library") {
+        if (selecting) {
+            val chosen = shown.filter { it.track.id in selected }
+            SelectionBar(selected.size, onClose = { selected = emptySet() }, onSelectAll = {
+                selected = shown.mapTo(HashSet()) { it.track.id }
+            }) {
+                IconButton(onClick = { app.player.play(chosen, 0); selected = emptySet() }) {
+                    Icon(Icons.Filled.PlayArrow, "Play selected")
+                }
+                IconButton(onClick = { addFor = chosen.map { it.track.id } }) {
+                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add selected to playlist")
+                }
+                IconButton(onClick = { deleteFor = chosen }) { Icon(Icons.Filled.Delete, "Delete selected") }
+            }
+        } else Header("Library") {
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(Icons.Filled.Search, "Search") }
             IconButton(onClick = { finding = true }) { Icon(Icons.Filled.PhoneAndroid, "Find songs and videos on this phone") }
             IconButton(onClick = { picker.launch(arrayOf("audio/*", "video/*")) }) { Icon(Icons.Filled.Add, "Import files") }
@@ -357,28 +441,36 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 itemsIndexed(shown, key = { _, r -> r.track.id }) { i, r ->
-                    TrackRowItem(r, np.trackId == r.track.id, onClick = { app.player.play(shown, i) }) { close ->
-                        DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { addFor = r.track.id; close() })
+                    TrackRowItem(
+                        r, np.trackId == r.track.id,
+                        onClick = { if (selecting) toggle(r.track.id) else app.player.play(shown, i) },
+                        selecting = selecting,
+                        checked = r.track.id in selected,
+                        onLongClick = { toggle(r.track.id) },
+                    ) { close ->
+                        DropdownMenuItem(text = { Text("Select") }, onClick = { toggle(r.track.id); close() })
+                        DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { addFor = listOf(r.track.id); close() })
                         DropdownMenuItem(
                             text = { Text("Delete from library") },
                             leadingIcon = { Icon(Icons.Filled.Delete, null) },
-                            onClick = { deleteFor = r; close() },
+                            onClick = { deleteFor = listOf(r); close() },
                         )
                     }
                 }
             }
         }
     }
-    addFor?.let { AddToPlaylistDialog(app, it) { addFor = null } }
-    deleteFor?.let { r ->
+    addFor?.let { ids -> AddToPlaylistDialog(app, ids) { added -> addFor = null; if (added) selected = emptySet() } }
+    deleteFor?.let { list ->
         ConfirmDialog(
-            "Delete song",
-            "Delete \"${r.track.title}\"? It is deleted on this phone and, at the next sync, on your PC too.",
+            if (list.size == 1) "Delete song" else "Delete ${songs(list.size)}",
+            if (list.size == 1) "Delete \"${list[0].track.title}\"? It is deleted on this phone and, at the next sync, on your PC too."
+            else "Delete ${songs(list.size)}? They are deleted on this phone and, at the next sync, on your PC too.",
             "Delete",
             onConfirm = {
-                app.player.forget(r.track.id)
-                app.library.deleteTrack(r.track.id)
-                app.sync.syncNow(quiet = true)
+                list.forEach { app.player.forget(it.track.id) }
+                app.library.deleteTracks(list.map { it.track.id })
+                selected = emptySet()
             },
             onDismiss = { deleteFor = null },
         )
@@ -435,8 +527,33 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
     }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    // Selected positions in the playlist (a song can be in it twice).
+    var selected by remember { mutableStateOf(setOf<Int>()) }
+    var addFor by remember { mutableStateOf<List<String>?>(null) }
+    val selecting = selected.isNotEmpty()
+    // Positions shift when the playlist changes, so start over.
+    LaunchedEffect(p.trackIds) { selected = emptySet() }
+    BackHandler(enabled = selecting) { selected = emptySet() }
+    fun toggle(k: Int) {
+        selected = if (k in selected) selected - k else selected + k
+    }
     Column {
-        Header(p.name, back = back) {
+        if (selecting) {
+            val chosen = rows.filter { it.first in selected }.map { it.second }
+            SelectionBar(selected.size, onClose = { selected = emptySet() }, onSelectAll = {
+                selected = rows.mapTo(HashSet()) { it.first }
+            }) {
+                IconButton(onClick = { app.player.play(chosen, 0); selected = emptySet() }) {
+                    Icon(Icons.Filled.PlayArrow, "Play selected")
+                }
+                IconButton(onClick = { addFor = chosen.map { it.track.id } }) {
+                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add selected to another playlist")
+                }
+                IconButton(onClick = { app.library.removeFromPlaylist(id, selected); selected = emptySet() }) {
+                    Icon(Icons.Filled.PlaylistRemove, "Remove selected from this playlist")
+                }
+            }
+        } else Header(p.name, back = back) {
             IconButton(onClick = { app.player.play(rows.map { it.second }, 0) }, enabled = rows.isNotEmpty()) {
                 Icon(Icons.Filled.PlayArrow, "Play all")
             }
@@ -444,11 +561,18 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
             IconButton(onClick = { deleting = true }) { Icon(Icons.Filled.Delete, "Delete playlist") }
         }
         if (rows.isEmpty()) {
-            Empty("This playlist is empty. Add songs from the library with ⋮ → Add to playlist.")
+            Empty("This playlist is empty. In the library, use ⋮ → Add to playlist, or long-press to select several songs.")
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 itemsIndexed(rows, key = { _, (k, r) -> "$k-${r.track.id}" }) { i, (k, r) ->
-                    TrackRowItem(r, np.trackId == r.track.id, onClick = { app.player.play(rows.map { it.second }, i) }) { close ->
+                    TrackRowItem(
+                        r, np.trackId == r.track.id,
+                        onClick = { if (selecting) toggle(k) else app.player.play(rows.map { it.second }, i) },
+                        selecting = selecting,
+                        checked = k in selected,
+                        onLongClick = { toggle(k) },
+                    ) { close ->
+                        DropdownMenuItem(text = { Text("Select") }, onClick = { toggle(k); close() })
                         DropdownMenuItem(text = { Text("Move up") }, enabled = i > 0, onClick = {
                             app.library.movePlaylistItem(id, k, rows[i - 1].first); close()
                         })
@@ -456,13 +580,14 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
                             app.library.movePlaylistItem(id, k, rows[i + 1].first); close()
                         })
                         DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = {
-                            app.library.removeFromPlaylist(id, k); close()
+                            app.library.removeFromPlaylist(id, setOf(k)); close()
                         })
                     }
                 }
             }
         }
     }
+    addFor?.let { ids -> AddToPlaylistDialog(app, ids, exclude = id) { added -> addFor = null; if (added) selected = emptySet() } }
     if (renaming) NameDialog("Rename playlist", p.name, onSave = { app.library.renamePlaylist(id, it) }, onDismiss = { renaming = false })
     if (deleting) {
         ConfirmDialog(
@@ -506,7 +631,7 @@ private fun SyncScreen(app: SongsGateApp) {
                 }
             }
             Text(
-                "Songs and playlists stay the same on both devices. Syncing also runs when you open the app and every few hours on Wi-Fi.",
+                "Songs and playlists stay the same on both devices. While this app is open, changes on either device sync within seconds. Syncing also runs when you open the app and every few hours on Wi-Fi.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )

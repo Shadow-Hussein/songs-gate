@@ -1,7 +1,9 @@
 //! The hub's HTTP server (see docs/sync-protocol.md).
 
+use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -27,6 +29,11 @@ use crate::{PROTOCOL, now_ms};
 
 const CODE_LIFETIME: Duration = Duration::from_secs(300);
 const MAX_FAILURES: u32 = 5;
+/// How long `GET /wait` holds a request open when nothing changes.
+const WAIT_TIME: Duration = Duration::from_secs(25);
+const WAIT_POLL: Duration = Duration::from_millis(500);
+/// A device counts as connected this long after its last request.
+const ONLINE_FOR: Duration = Duration::from_secs(40);
 
 struct Pairing {
     code: String,
@@ -46,11 +53,52 @@ pub struct Hub {
     pub root: Arc<RwLock<PathBuf>>,
     pairing: Mutex<Pairing>,
     on_change: Box<dyn Fn() + Send + Sync>,
+    /// Bumped by "Sync now" on the PC; part of the `/wait` token.
+    nudges: AtomicU64,
+    /// When each paired device last made a request.
+    seen: Mutex<HashMap<String, Instant>>,
 }
 
 impl Hub {
     pub fn new(db: Arc<Mutex<Db>>, root: Arc<RwLock<PathBuf>>, on_change: impl Fn() + Send + Sync + 'static) -> Self {
-        Hub { db, root, pairing: Mutex::new(Pairing::new()), on_change: Box::new(on_change) }
+        Hub {
+            db,
+            root,
+            pairing: Mutex::new(Pairing::new()),
+            on_change: Box::new(on_change),
+            nudges: AtomicU64::new(0),
+            seen: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Asks every device waiting on `/wait` to sync now.
+    pub fn request_sync(&self) {
+        self.nudges.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Ids of paired devices that made a request recently (a phone with the app open keeps one waiting).
+    pub fn online(&self) -> Vec<String> {
+        let seen = self.seen.lock().unwrap();
+        seen.iter().filter(|(_, t)| t.elapsed() < ONLINE_FOR).map(|(id, _)| id.clone()).collect()
+    }
+
+    /// Notes a request from `device`, and reports a device that just came online.
+    fn saw(&self, device: &str) {
+        let was_online = self
+            .seen
+            .lock()
+            .unwrap()
+            .insert(device.to_string(), Instant::now())
+            .is_some_and(|t| t.elapsed() < ONLINE_FOR);
+        if !was_online {
+            self.changed();
+        }
+    }
+
+    /// Changes when the device has something to pull or the PC asked it to sync.
+    fn wait_token(&self, device: &str) -> Result<String, ApiError> {
+        let seq = self.db.lock().unwrap().latest_seq_from_others(device).map_err(internal)?;
+        Ok(format!("{seq}.{}", self.nudges.load(Ordering::Relaxed)))
     }
 
     /// The current pairing code and the seconds until it changes.
@@ -88,6 +136,7 @@ pub fn router(hub: Shared) -> Router {
         .route("/pair", post(pair))
         .route("/changes", get(get_changes).post(post_changes))
         .route("/missing", get(missing))
+        .route("/wait", get(wait))
         .route("/files/{id}", get(get_file).put(put_file).layer(DefaultBodyLimit::disable()))
         .layer(DefaultBodyLimit::max(64 << 20))
         .layer(middleware::from_fn(lan_only))
@@ -125,10 +174,15 @@ fn auth(hub: &Hub, headers: &HeaderMap) -> Result<Peer, ApiError> {
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "missing token"))?;
-    let db = hub.db.lock().unwrap();
-    db.peer_by_token_hash(&token_hash(token.trim()))
+    let peer = hub
+        .db
+        .lock()
+        .unwrap()
+        .peer_by_token_hash(&token_hash(token.trim()))
         .map_err(internal)?
-        .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "unknown token, pair again"))
+        .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "unknown token, pair again"))?;
+    hub.saw(&peer.device_id);
+    Ok(peer)
 }
 
 async fn info(State(hub): State<Shared>) -> Result<Json<serde_json::Value>, ApiError> {
@@ -211,6 +265,25 @@ async fn post_changes(
     }
     hub.changed();
     Ok(Json(json!({ "applied": applied.count })))
+}
+
+#[derive(Deserialize)]
+struct After {
+    after: Option<String>,
+}
+
+/// Long poll: answers once the token differs from `after`, or after `WAIT_TIME`.
+async fn wait(State(hub): State<Shared>, headers: HeaderMap, Query(q): Query<After>) -> Result<Json<serde_json::Value>, ApiError> {
+    let peer = auth(&hub, &headers)?;
+    let deadline = Instant::now() + WAIT_TIME;
+    loop {
+        let token = hub.wait_token(&peer.device_id)?;
+        if q.after.as_deref() != Some(token.as_str()) || Instant::now() >= deadline {
+            hub.saw(&peer.device_id);
+            return Ok(Json(json!({ "token": token })));
+        }
+        tokio::time::sleep(WAIT_POLL).await;
+    }
 }
 
 async fn missing(State(hub): State<Shared>, headers: HeaderMap) -> Result<Json<serde_json::Value>, ApiError> {
@@ -419,6 +492,54 @@ mod tests {
             .await
             .unwrap();
         assert!(ch.tracks.is_empty());
+    }
+
+    #[tokio::test]
+    async fn wait_answers_on_sync_now_and_hub_changes() {
+        let (hub, base, _dir) = start().await;
+        let c = reqwest::Client::new();
+        let code = hub.pair_code().0;
+        let paired: serde_json::Value = c
+            .post(format!("{base}/pair"))
+            .json(&json!({"code": code, "device_id": "phone", "device_name": "Phone"}))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let token = paired["token"].as_str().unwrap().to_string();
+        let wait = |after: Option<String>| {
+            let (c, base, token) = (c.clone(), base.clone(), token.clone());
+            tokio::spawn(async move {
+                let url = match after {
+                    Some(a) => format!("{base}/wait?after={a}"),
+                    None => format!("{base}/wait"),
+                };
+                let v: serde_json::Value = c.get(url).bearer_auth(token).send().await.unwrap().json().await.unwrap();
+                v["token"].as_str().unwrap().to_string()
+            })
+        };
+
+        let t0 = wait(None).await.unwrap();
+        assert_eq!(hub.online(), vec!["phone".to_string()]);
+
+        let pending = wait(Some(t0.clone()));
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        assert!(!pending.is_finished(), "nothing changed yet");
+        hub.request_sync();
+        let t1 = tokio::time::timeout(Duration::from_secs(3), pending).await.unwrap().unwrap();
+        assert_ne!(t1, t0);
+
+        // a change on the PC wakes it too, a change pushed by the phone itself doesn't
+        let phone_track = Track { id: "p".into(), file_name: "p.m4a".into(), updated_at: 5, updated_by: "phone".into(), ..Default::default() };
+        hub.db.lock().unwrap().apply_remote(&ChangeSet { tracks: vec![phone_track], playlists: vec![] }, SeqMode::Bump).unwrap();
+        let pending = wait(Some(t1.clone()));
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        assert!(!pending.is_finished(), "the phone's own change");
+        hub.db.lock().unwrap().create_playlist("From the PC", "").unwrap();
+        let t2 = tokio::time::timeout(Duration::from_secs(3), pending).await.unwrap().unwrap();
+        assert_ne!(t2, t1);
     }
 
     #[test]

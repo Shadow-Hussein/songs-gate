@@ -115,6 +115,13 @@ Ids of non-deleted tracks whose file the hub does not have.
 {"track_ids":["..."]}
 ```
 
+### `GET /wait?after=<token>`
+Long poll that tells an open client when to sync. Answers at once if the current token differs from `after` (or `after` is missing), otherwise when it changes, or after 25 seconds with the same token.
+```
+{"token":"<seq>.<n>"}
+```
+The token is opaque to the client: compare it for equality only. It changes when the hub has something new for the caller (the highest seq among versions not made by the caller grows) and when the user clicks **Sync now** on the PC. A hub without this endpoint answers `404`; the client then just doesn't listen. A device that made a request in the last 40 seconds is shown as connected on the PC.
+
 ### `GET /files/{id}`
 The file's bytes. Supports `Range: bytes=N-` (returns `206`), so the client can resume a download. `404` if the hub has no file for that track.
 
@@ -130,7 +137,7 @@ Body is the raw file. The hub writes it to a temp file, checks that its SHA-256 
 5. For each non-deleted track whose file the client lacks: `GET /files/{id}` into `<name>.part`, resuming with `Range` if the part exists, verify SHA-256, then move it into place.
 6. Set `pulled = cursor` from step 2, and save the time of the last sync.
 
-A run happens when the user taps **Sync now**, when the app opens and finds the hub, and every 6 hours on unmetered Wi-Fi.
+A run happens when the user taps **Sync now** on the phone, when the app opens and finds the hub, a few seconds after the user changes the library on the phone, every 6 hours on unmetered Wi-Fi, and, while the app is open, when `GET /wait` returns a new token (a change on the PC, or **Sync now** clicked on the PC). The client keeps one `/wait` request open while the app is on screen, sending the last token it got.
 
 ## Discovery
 

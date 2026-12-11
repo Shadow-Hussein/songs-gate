@@ -41,6 +41,7 @@ Before calling a change done, run what CI runs ([ci.yml](.github/workflows/ci.ym
 
 - **The PC is the hub, the phone is the client.** The Windows app runs the HTTP server on port 52801 and advertises it over mDNS. The phone finds it, pairs once with a 6-digit code, and drives every sync run: pull changes, push its own, download and upload missing files, delete files whose tracks are tombstoned.
 - **A track's id is the SHA-256 of its file**, so the same file added on both devices is one track. Playlists have UUIDs and an ordered list of track ids.
+- **Live sync:** while the phone app is on screen it keeps a `GET /wait` long poll open. The hub answers when it has a newer record for that phone, or when **Sync now** is clicked on the PC, and the phone then runs a normal sync. Library changes on the phone (`Library.onLocalChange`) sync after a 3-second pause.
 - **Last writer wins per record**, by a hybrid logical clock stamp, with the device id breaking ties. Deletions are tombstones and are never removed, so they can sync.
 - **Windows UI thread:** the `App` lives in a thread-local. `with_app` runs code with it on the UI thread; `post` schedules code onto the UI thread from any other thread (tokio tasks, the player thread). Database access goes through `Arc<Mutex<Db>>`; hold the lock briefly and never across an `.await`.
 - **Playback is audio only by design:** Windows never attaches a video surface to the `MediaPlayer`, and Android disables video tracks in ExoPlayer. Keep it that way.
@@ -73,7 +74,8 @@ Every Android release must be signed with the same key, or phones refuse the upd
 ## Testing on one PC
 
 - `SONGSGATE_HOME=<folder>` keeps the Windows app's database and library in that folder, away from the real library.
-- `SONGSGATE_BIND=127.0.0.1` serves only this PC; an Android emulator reaches it at `10.0.2.2:52801`. mDNS discovery doesn't work from the emulator, so pair by typing the address.
+- `SONGSGATE_BIND=127.0.0.1` serves only this PC; an Android emulator reaches it at `10.0.2.2:52801`. Pair by typing the address: the emulator may discover the real PC over mDNS, so don't pick that one.
+- `SONGSGATE_PORT=52811` runs a test copy beside the real app (which holds 52801); pair with `10.0.2.2:52811`.
 - After any change that could be affected by R8 (new library, reflection, serialization), install the **release** APK and run it; the debug build doesn't shrink code.
 
 ## Gotchas

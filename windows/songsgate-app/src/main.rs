@@ -5,7 +5,7 @@ mod queue;
 mod ytdlp;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -59,6 +59,10 @@ struct State {
     view_ids: Vec<String>,
     /// For a playlist page: each row's position in the playlist.
     view_pl_index: Vec<usize>,
+    /// Ids of the selected songs, and the row Shift+click extends from.
+    checked: HashSet<String>,
+    anchor: Option<usize>,
+    ticks: u64,
     queue: Queue,
     now: Option<String>,
     seen: (u64, u64, u64, u64),
@@ -128,6 +132,11 @@ fn local_ip() -> Option<std::net::IpAddr> {
 /// `SONGSGATE_HOME` keeps all data (database and library) in one folder, for testing.
 fn test_home() -> Option<PathBuf> {
     std::env::var_os("SONGSGATE_HOME").map(PathBuf::from)
+}
+
+/// `SONGSGATE_PORT` moves the sync server off 52801, so a test copy can run beside the real app.
+fn port() -> u16 {
+    std::env::var("SONGSGATE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT)
 }
 
 /// `SONGSGATE_BIND=127.0.0.1` serves only this PC (an Android emulator reaches it as 10.0.2.2).
@@ -242,10 +251,17 @@ fn wire(ui: &AppWindow) {
     ui.on_new_playlist(|name| with_app(|a| a.new_playlist(&name)));
     ui.on_rename_playlist(|id, name| with_app(|a| a.rename_playlist(&id, &name)));
     ui.on_delete_playlist(|id| with_app(|a| a.delete_playlist(&id)));
-    ui.on_add_to_playlist(|t, p| with_app(|a| a.add_to_playlist(&t, &p)));
-    ui.on_remove_from_playlist(|i| with_app(|a| a.remove_from_playlist(i as usize)));
+    ui.on_row_click(|i, ctrl, shift| with_app(|a| a.row_click(i as usize, ctrl, shift)));
+    ui.on_row_toggle(|i| with_app(|a| a.row_click(i as usize, true, false)));
+    ui.on_select_all(|| with_app(|a| a.select_all()));
+    ui.on_clear_selection(|| with_app(|a| a.clear_selection()));
+    ui.on_play_rows(|i| with_app(|a| a.play_rows(i)));
+    ui.on_add_rows_to_playlist(|i, p| with_app(|a| a.add_rows_to_playlist(i, &p)));
+    ui.on_new_playlist_with(|i| with_app(|a| a.new_playlist_with(i)));
+    ui.on_remove_rows(|i| with_app(|a| a.remove_rows(i)));
+    ui.on_delete_rows(|i| with_app(|a| a.delete_rows(i)));
     ui.on_move_in_playlist(|i, j| with_app(|a| a.move_in_playlist(i as usize, j as usize)));
-    ui.on_delete_track(|id| with_app(|a| a.delete_track(&id)));
+    ui.on_sync_now(|| with_app(|a| a.sync_now()));
     ui.on_show_in_folder(|id| with_app(|a| a.show_in_folder(&id)));
     ui.on_import_files(|| with_app(|a| a.import_files()));
     ui.on_rescan(|| with_app(|a| a.rescan(true)));
@@ -297,17 +313,17 @@ impl App {
         let bind = bind_addr();
         let lan = bind == "0.0.0.0";
         if lan {
-            *self.mdns.borrow_mut() = mdns::advertise(&id, &name, DEFAULT_PORT).ok();
+            *self.mdns.borrow_mut() = mdns::advertise(&id, &name, port()).ok();
         }
         let hub = self.hub.clone();
         self.rt.spawn(async move {
-            match tokio::net::TcpListener::bind((bind.as_str(), DEFAULT_PORT)).await {
+            match tokio::net::TcpListener::bind((bind.as_str(), port())).await {
                 Ok(listener) => {
                     let ip = if lan { local_ip().map(|i| i.to_string()) } else { Some(bind.clone()) }
                         .unwrap_or_else(|| "this PC".into());
                     post(move |a| {
                         a.state.borrow_mut().hub_status =
-                            format!("Ready for your phone at {ip}:{DEFAULT_PORT}. If it can't find this PC, type that address on the phone.");
+                            format!("Ready for your phone at {ip}:{}. If it can't find this PC, type that address on the phone.", port());
                         a.refresh_peers();
                     });
                     if let Err(e) = server::serve(hub, listener).await {
@@ -316,7 +332,7 @@ impl App {
                 }
                 Err(e) => post(move |a| {
                     a.state.borrow_mut().hub_status = format!(
-                        "Can't sync: port {DEFAULT_PORT} is in use ({e}). Is Songs;Gate already open?"
+                        "Can't sync: port {} is in use ({e}). Is Songs;Gate already open?", port()
                     );
                     a.refresh_peers();
                 }),
@@ -402,14 +418,106 @@ impl App {
                 duration: if r.track.duration_ms > 0 { fmt_ms(r.track.duration_ms) } else { String::new() }.into(),
                 missing: r.path.is_none(),
                 playing: now.as_deref() == Some(r.track.id.as_str()),
+                checked: false,
             });
         }
-        {
+        let count = {
             let mut st = self.state.borrow_mut();
+            // Songs hidden by the search or gone after a sync drop out of the selection.
+            let shown: HashSet<&String> = ids.iter().collect();
+            st.checked.retain(|id| shown.contains(id));
+            for item in &mut items {
+                item.checked = st.checked.contains(item.id.as_str());
+            }
             st.view_ids = ids;
             st.view_pl_index = pl;
-        }
+            if st.anchor.is_some_and(|a| a >= st.view_ids.len()) {
+                st.anchor = None;
+            }
+            st.checked.len()
+        };
         self.tracks.set_vec(items);
+        self.ui().set_selected_count(count as i32);
+    }
+
+    // ---------- selection ----------
+
+    /// A plain click selects only that row, Ctrl+click toggles it, Shift+click selects a range.
+    fn row_click(&self, i: usize, ctrl: bool, shift: bool) {
+        {
+            let mut st = self.state.borrow_mut();
+            let Some(id) = st.view_ids.get(i).cloned() else { return };
+            if shift {
+                let a = st.anchor.unwrap_or(i);
+                if !ctrl {
+                    st.checked.clear();
+                }
+                let range: Vec<String> = st.view_ids[a.min(i)..=a.max(i)].to_vec();
+                st.checked.extend(range);
+            } else if ctrl {
+                if !st.checked.remove(&id) {
+                    st.checked.insert(id);
+                }
+                st.anchor = Some(i);
+            } else {
+                st.checked.clear();
+                st.checked.insert(id);
+                st.anchor = Some(i);
+            }
+        }
+        self.show_checks();
+    }
+
+    fn select_all(&self) {
+        {
+            let mut st = self.state.borrow_mut();
+            let all: Vec<String> = st.view_ids.clone();
+            st.checked.extend(all);
+        }
+        self.show_checks();
+    }
+
+    fn clear_selection(&self) {
+        {
+            let mut st = self.state.borrow_mut();
+            st.checked.clear();
+            st.anchor = None;
+        }
+        self.show_checks();
+    }
+
+    fn show_checks(&self) {
+        let st = self.state.borrow();
+        for i in 0..self.tracks.row_count() {
+            let mut row = self.tracks.row_data(i).unwrap();
+            let checked = st.checked.contains(row.id.as_str());
+            if row.checked != checked {
+                row.checked = checked;
+                self.tracks.set_row_data(i, row);
+            }
+        }
+        self.ui().set_selected_count(st.checked.len() as i32);
+    }
+
+    /// The rows an action applies to: the selection when `row` is -1 or selected, else just `row`.
+    fn targets(&self, row: i32) -> Vec<usize> {
+        let st = self.state.borrow();
+        let selected = |i: usize| st.view_ids.get(i).is_some_and(|id| st.checked.contains(id));
+        if row < 0 || selected(row as usize) {
+            (0..st.view_ids.len()).filter(|&i| selected(i)).collect()
+        } else if (row as usize) < st.view_ids.len() {
+            vec![row as usize]
+        } else {
+            vec![]
+        }
+    }
+
+    /// Track ids of the target rows, in order and without repeats.
+    fn target_ids(&self, row: i32) -> Vec<String> {
+        let rows = self.targets(row);
+        let st = self.state.borrow();
+        let mut seen = HashSet::new();
+        rows.into_iter().filter_map(|i| st.view_ids.get(i).cloned()).filter(|id| seen.insert(id.clone())).collect()
     }
 
     fn mark_playing(&self) {
@@ -425,6 +533,7 @@ impl App {
     }
 
     fn refresh_peers(&self) {
+        let online: HashSet<String> = self.hub.online().into_iter().collect();
         let peers: Vec<PeerItem> = self
             .db
             .lock()
@@ -432,7 +541,12 @@ impl App {
             .peers()
             .unwrap_or_default()
             .into_iter()
-            .map(|p| PeerItem { id: p.device_id.into(), name: p.name.into(), last_sync: ago(p.last_sync).into() })
+            .map(|p| PeerItem {
+                online: online.contains(&p.device_id),
+                id: p.device_id.into(),
+                name: p.name.into(),
+                last_sync: ago(p.last_sync).into(),
+            })
             .collect();
         let ui = self.ui();
         ui.set_peers(ModelRc::new(VecModel::from(peers)));
@@ -442,7 +556,7 @@ impl App {
     fn show_library(&self) {
         let ui = self.ui();
         ui.set_page(0);
-        ui.set_selected_index(-1);
+        self.clear_selection();
         self.refresh_view();
     }
 
@@ -452,7 +566,7 @@ impl App {
         ui.set_current_playlist_id(p.id.into());
         ui.set_current_playlist_name(p.name.into());
         ui.set_page(1);
-        ui.set_selected_index(-1);
+        self.clear_selection();
         self.refresh_view();
     }
 
@@ -652,6 +766,15 @@ impl App {
             ui.set_pair_code(format!("{} {}", &code[..3], &code[3..]).into());
             self.state.borrow_mut().last_code = code;
         }
+        // "Connected" fades out when a phone stops checking in.
+        let ticks = {
+            let mut st = self.state.borrow_mut();
+            st.ticks += 1;
+            st.ticks
+        };
+        if ticks % 20 == 0 && ui.get_page() == 3 {
+            self.refresh_peers();
+        }
         let until = self.state.borrow().toast_until;
         if until != 0 && now_ms() > until {
             self.state.borrow_mut().toast_until = 0;
@@ -705,36 +828,84 @@ impl App {
         self.show_library();
     }
 
-    fn add_to_playlist(&self, track: &str, playlist: &str) {
-        let mut added = false;
+    fn add_rows_to_playlist(&self, row: i32, playlist: &str) {
+        let ids = self.target_ids(row);
+        if ids.is_empty() {
+            return;
+        }
+        let mut added = 0;
         let mut name = String::new();
         let _ = self.db.lock().unwrap().edit_playlist(playlist, |p| {
             name = p.name.clone();
-            if p.track_ids.iter().any(|t| t == track) {
-                return false;
+            for id in &ids {
+                if !p.track_ids.contains(id) {
+                    p.track_ids.push(id.clone());
+                    added += 1;
+                }
             }
-            p.track_ids.push(track.to_string());
-            added = true;
-            true
+            added > 0
         });
-        self.toast(if added { format!("Added to {name}") } else { format!("Already in {name}") });
+        self.toast(added_message(added, ids.len(), &name));
         self.refresh_playlists();
         if self.ui().get_page() == 1 {
             self.refresh_view();
         }
     }
 
-    fn remove_from_playlist(&self, view_index: usize) {
-        let Some(k) = self.state.borrow().view_pl_index.get(view_index).copied() else { return };
+    /// Makes a playlist of the target songs and opens it, so its name can be typed right away.
+    fn new_playlist_with(&self, row: i32) {
+        let ids = self.target_ids(row);
+        if ids.is_empty() {
+            return;
+        }
+        let made = {
+            let db = self.db.lock().unwrap();
+            let taken: HashSet<String> =
+                db.playlists().unwrap_or_default().into_iter().filter(|p| !p.deleted).map(|p| p.name).collect();
+            let name = (1..)
+                .map(|n| if n == 1 { "New playlist".to_string() } else { format!("New playlist {n}") })
+                .find(|n| !taken.contains(n))
+                .unwrap();
+            db.create_playlist(&name, "").and_then(|p| {
+                db.edit_playlist(&p.id, |pl| {
+                    pl.track_ids = ids.clone();
+                    true
+                })?;
+                Ok(p)
+            })
+        };
+        match made {
+            Ok(p) => {
+                self.refresh_playlists();
+                self.show_playlist(&p.id);
+                self.toast(format!("Made \"{}\" with {}. Type a new name at the top to rename it.", p.name, songs(ids.len())));
+            }
+            Err(e) => self.toast(format!("Could not create the playlist: {e}")),
+        }
+    }
+
+    fn remove_rows(&self, row: i32) {
+        if self.ui().get_page() != 1 {
+            return;
+        }
+        let positions: HashSet<usize> = {
+            let rows = self.targets(row);
+            let st = self.state.borrow();
+            rows.iter().filter_map(|&i| st.view_pl_index.get(i).copied()).collect()
+        };
+        if positions.is_empty() {
+            return;
+        }
         let id = self.ui().get_current_playlist_id().to_string();
         let _ = self.db.lock().unwrap().edit_playlist(&id, |p| {
-            if k < p.track_ids.len() {
-                p.track_ids.remove(k);
-                true
-            } else {
-                false
-            }
+            let mut k = 0;
+            p.track_ids.retain(|_| {
+                k += 1;
+                !positions.contains(&(k - 1))
+            });
+            true
         });
+        self.clear_selection();
         self.refresh_playlists();
         self.refresh_view();
     }
@@ -756,26 +927,56 @@ impl App {
                 false
             }
         });
-        self.ui().set_selected_index(to as i32);
+        {
+            let mut st = self.state.borrow_mut();
+            st.checked.clear();
+            if let Some(id) = st.view_ids.get(from).cloned() {
+                st.checked.insert(id);
+            }
+            st.anchor = Some(to);
+        }
         self.refresh_view();
     }
 
     // ---------- library ----------
 
-    fn delete_track(&self, id: &str) {
-        let title = self.db.lock().unwrap().track(id).ok().flatten().map(|r| r.track.title).unwrap_or_default();
+    fn play_rows(&self, row: i32) {
+        let ids: Vec<String> = {
+            let rows = self.targets(row);
+            let st = self.state.borrow();
+            rows.iter().filter_map(|&i| st.view_ids.get(i).cloned()).collect()
+        };
+        if ids.is_empty() {
+            return;
+        }
+        self.state.borrow_mut().queue.set(ids, 0);
+        self.play_current_or_skip();
+    }
+
+    fn delete_rows(&self, row: i32) {
+        let ids = self.target_ids(row);
+        let question = match ids.as_slice() {
+            [] => return,
+            [one] => {
+                let title = self.db.lock().unwrap().track(one).ok().flatten().map(|r| r.track.title).unwrap_or_default();
+                format!("Delete \"{title}\" from the library? The file is deleted on this PC and, at the next sync, on your phone too.")
+            }
+            many => format!(
+                "Delete {} from the library? Their files are deleted on this PC and, at the next sync, on your phone too.",
+                songs(many.len())
+            ),
+        };
         let yes = rfd::MessageDialog::new()
-            .set_title("Delete song")
-            .set_description(format!(
-                "Delete \"{title}\" from the library? The file is deleted on this PC and, at the next sync, on your phone too."
-            ))
+            .set_title(if ids.len() == 1 { "Delete song" } else { "Delete songs" })
+            .set_description(question)
             .set_buttons(rfd::MessageButtons::YesNo)
             .show()
             == rfd::MessageDialogResult::Yes;
         if !yes {
             return;
         }
-        if self.state.borrow().now.as_deref() == Some(id) {
+        let playing = self.state.borrow().now.clone();
+        if playing.as_ref().is_some_and(|id| ids.contains(id)) {
             self.player.send(Cmd::Stop);
             self.state.borrow_mut().now = None;
             let ui = self.ui();
@@ -783,25 +984,50 @@ impl App {
             ui.set_np_artist("".into());
             ui.set_np_has_cover(false);
         }
-        let path = self.db.lock().unwrap().delete_track(id);
-        match path {
-            Ok(Some(p)) => {
-                // Give the media engine a moment to release the file.
-                let p2 = p.clone();
-                self.rt.spawn(async move {
-                    for _ in 0..10 {
-                        if std::fs::remove_file(&p2).is_ok() || !Path::new(&p2).exists() {
-                            return;
-                        }
-                        tokio::time::sleep(Duration::from_millis(300)).await;
-                    }
-                });
+        let mut paths = vec![];
+        let mut failed = None;
+        {
+            let db = self.db.lock().unwrap();
+            for id in &ids {
+                match db.delete_track(id) {
+                    Ok(Some(p)) => paths.push(p),
+                    Ok(None) => {}
+                    Err(e) => failed = Some(e),
+                }
             }
-            Ok(None) => {}
-            Err(e) => self.toast(format!("Could not delete: {e}")),
         }
-        self.state.borrow_mut().queue.retain(|t| t != id);
+        if let Some(e) = failed {
+            self.toast(format!("Could not delete: {e}"));
+        }
+        // Give the media engine a moment to release a file it was playing.
+        self.rt.spawn(async move {
+            for _ in 0..10 {
+                paths.retain(|p| std::fs::remove_file(p).is_err() && Path::new(p).exists());
+                if paths.is_empty() {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+        });
+        let gone: HashSet<&String> = ids.iter().collect();
+        self.state.borrow_mut().queue.retain(|t| !gone.contains(&t.to_string()));
+        self.clear_selection();
         self.refresh_all();
+    }
+
+    // ---------- sync ----------
+
+    /// Asks the connected phones to sync right away (they wait on `GET /wait`).
+    fn sync_now(&self) {
+        let online: HashSet<String> = self.hub.online().into_iter().collect();
+        let peers = self.db.lock().unwrap().peers().unwrap_or_default();
+        let names: Vec<String> = peers.into_iter().filter(|p| online.contains(&p.device_id)).map(|p| p.name).collect();
+        if names.is_empty() {
+            self.toast("Your phone isn't connected. Open Songs;Gate on it, on the same Wi-Fi: it syncs as soon as it opens.");
+        } else {
+            self.hub.request_sync();
+            self.toast(format!("Asked {} to sync", names.join(" and ")));
+        }
     }
 
     fn show_in_folder(&self, id: &str) {
@@ -888,7 +1114,7 @@ impl App {
         };
         if let Some(old) = self.mdns.borrow_mut().take() {
             let _ = old.shutdown();
-            *self.mdns.borrow_mut() = mdns::advertise(&id, name, DEFAULT_PORT).ok();
+            *self.mdns.borrow_mut() = mdns::advertise(&id, name, port()).ok();
         }
         self.toast("Name saved");
     }
@@ -1308,6 +1534,20 @@ fn existing_download(db: &Db, video_id: &str, ext: Option<&str>) -> Option<Strin
 /// A video id made safe for a file name.
 fn file_key(id: &str) -> String {
     id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
+}
+
+fn songs(n: usize) -> String {
+    if n == 1 { "1 song".into() } else { format!("{n} songs") }
+}
+
+fn added_message(added: usize, asked: usize, playlist: &str) -> String {
+    match (added, asked) {
+        (0, 1) => format!("Already in {playlist}"),
+        (0, _) => format!("All of them are already in {playlist}"),
+        (1, 1) => format!("Added to {playlist}"),
+        (a, n) if a == n => format!("Added {} to {playlist}", songs(a)),
+        (a, n) => format!("Added {} to {playlist} ({} already there)", songs(a), n - a),
+    }
 }
 
 fn add_to_playlist(db: &Db, playlist_id: &str, track_id: &str) -> anyhow::Result<()> {

@@ -41,6 +41,9 @@ class Library(private val context: Context, val db: Db) : SyncStore {
 
     private val partDir = File(context.cacheDir, "parts").apply { mkdirs() }
 
+    /** Called after the user changes the library on this phone, so it can be synced soon. */
+    var onLocalChange: () -> Unit = {}
+
     private val _tracks = MutableStateFlow<List<TrackRow>>(emptyList())
     val tracks: StateFlow<List<TrackRow>> = _tracks
     private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
@@ -109,13 +112,15 @@ class Library(private val context: Context, val db: Db) : SyncStore {
         for ((id, path) in db.knownPaths()) {
             if (File(path).exists()) known += File(path).absolutePath else db.setTrackPath(id, null)
         }
+        var added = false
         mediaFiles(dir).filter { it.absolutePath !in known }.forEach { f ->
             runCatching {
                 val (id, size) = hashFile(f)
-                db.addLocalTrack(trackFor(id, f, size, readMeta(f)), f.absolutePath)
+                if (db.addLocalTrack(trackFor(id, f, size, readMeta(f)), f.absolutePath)) added = true
             }
         }
         refresh()
+        if (added) onLocalChange()
     }
 
     data class ImportReport(val added: Int, val duplicates: Int, val failed: Int)
@@ -157,6 +162,7 @@ class Library(private val context: Context, val db: Db) : SyncStore {
         val m = meta ?: readMeta(dest)
         db.addLocalTrack(trackFor(id, dest, size, m), dest.absolutePath)
         announce(dest)
+        onLocalChange()
         return true
     }
 
@@ -191,39 +197,47 @@ class Library(private val context: Context, val db: Db) : SyncStore {
 
     // ---------- edits ----------
 
-    fun deleteTrack(id: String) {
-        db.deleteTrack(id)?.let { File(it).delete(); announce(File(it)) }
+    fun deleteTracks(ids: Collection<String>) {
+        for (id in ids) db.deleteTrack(id)?.let { File(it).delete(); announce(File(it)) }
         refresh()
+        onLocalChange()
     }
 
-    fun createPlaylist(name: String): Playlist = db.createPlaylist(name.trim()).also { refresh() }
+    fun createPlaylist(name: String): Playlist = db.createPlaylist(name.trim()).also { refresh(); onLocalChange() }
 
     fun renamePlaylist(id: String, name: String) {
         db.editPlaylist(id) { it.copy(name = name.trim()) }
         refresh()
+        onLocalChange()
     }
 
     fun deletePlaylist(id: String) {
         db.deletePlaylist(id)
         refresh()
+        onLocalChange()
     }
 
-    /** Returns false if the track was already in the playlist. */
-    fun addToPlaylist(playlistId: String, trackId: String): Boolean {
-        var added = false
+    /** Adds the songs not in the playlist yet, in order. Returns how many were added. */
+    fun addToPlaylist(playlistId: String, trackIds: List<String>): Int {
+        var added = 0
         db.editPlaylist(playlistId) { p ->
-            if (trackId in p.trackIds) null else p.copy(trackIds = p.trackIds + trackId).also { added = true }
+            val new = trackIds.distinct().filter { it !in p.trackIds }
+            added = new.size
+            if (new.isEmpty()) null else p.copy(trackIds = p.trackIds + new)
         }
         refresh()
+        if (added > 0) onLocalChange()
         return added
     }
 
-    fun removeFromPlaylist(playlistId: String, index: Int) {
+    /** Removes the entries at these positions in the playlist. */
+    fun removeFromPlaylist(playlistId: String, positions: Set<Int>) {
         db.editPlaylist(playlistId) { p ->
-            if (index !in p.trackIds.indices) null
-            else p.copy(trackIds = p.trackIds.toMutableList().apply { removeAt(index) })
+            if (positions.none { it in p.trackIds.indices }) null
+            else p.copy(trackIds = p.trackIds.filterIndexed { i, _ -> i !in positions })
         }
         refresh()
+        onLocalChange()
     }
 
     fun movePlaylistItem(playlistId: String, from: Int, to: Int) {
@@ -232,6 +246,7 @@ class Library(private val context: Context, val db: Db) : SyncStore {
             else p.copy(trackIds = p.trackIds.toMutableList().apply { add(to, removeAt(from)) })
         }
         refresh()
+        onLocalChange()
     }
 
     // ---------- SyncStore ----------

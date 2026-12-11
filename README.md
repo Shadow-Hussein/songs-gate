@@ -20,9 +20,13 @@ An audio player for Windows and Android that keeps your songs and playlists the 
 2. On the phone, open **Sync**. The PC should appear on its own when both are on the same Wi-Fi. If it doesn't, type the PC's IP address.
 3. Enter the 6-digit code shown on the PC under **Sync & settings**. The code changes every 5 minutes.
 
-After pairing, the phone syncs when the app opens, when you tap **Sync now**, and every few hours while on Wi-Fi. Add songs on either side with **Import**, by dropping files into the library folder (then **Rescan** on the PC), by sharing a link to the phone app, or from the YouTube page. On the phone, the phone icon in **Library** lists the songs and videos stored anywhere on the phone; tick the ones you want and they are copied into the library.
+After pairing, the phone syncs when the app opens, when you tap **Sync now** on either device, and every few hours while on Wi-Fi. While the app is open on the phone, changes made on either device sync within a few seconds; the PC shows the phone as **Connected** under **Sync & settings**. Add songs on either side with **Import**, by dropping files into the library folder (then **Rescan** on the PC), by sharing a link to the phone app, or from the YouTube page. On the phone, the phone icon in **Library** lists the songs and videos stored anywhere on the phone; tick the ones you want and they are copied into the library.
+
+To act on several songs at once, select them: on the PC, click, Ctrl+click or Shift+click rows (or tick the box that appears on hover, Ctrl+A selects all), and on the phone long-press a song, then tap others. Then play them, add them to a playlist (or a new one), remove them from a playlist, or delete them. On the PC, right-clicking a selected row acts on the whole selection.
 
 The phone keeps its library in the app's own folder until you choose another under **Sync** → **Library folder**. Choosing one asks for Android's "All files access", offers to move the songs you already have, and adds any songs and videos already in that folder. Unlike the app's own folder, a folder you choose is visible to other apps and survives uninstalling Songs;Gate.
+
+If the phone says it failed to connect, or can't reach the PC, check that Windows Firewall lets Songs;Gate in on the network you're on: Wi-Fi set to **Private** needs the app allowed on private networks (Windows Security → Firewall & network protection → Allow an app through firewall). Allowing it only on public networks, a common slip at the first prompt, blocks the phone at home. A new version is a new `.exe`, so Windows may ask again; an inbound rule for TCP port 52801 (and UDP 5353 for finding the PC) avoids that.
 
 Sync works only between devices on the same local network; the PC refuses requests from public addresses. Traffic is plain HTTP on that network, with a token for each paired phone.
 
@@ -82,6 +86,7 @@ Two environment variables let the Windows app run beside your real library and t
 
 - `SONGSGATE_HOME=C:\some\folder` keeps the database and library in that folder.
 - `SONGSGATE_BIND=127.0.0.1` listens on this PC only. The emulator reaches it at `10.0.2.2`, port 52801.
+- `SONGSGATE_PORT=52811` moves the sync server to another port, so a test copy can run while the real app is open. Pair the emulator with `10.0.2.2:52811`.
 
 ## How sync works
 

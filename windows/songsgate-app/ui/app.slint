@@ -8,6 +8,7 @@ export struct TrackItem {
     duration: string,
     missing: bool,
     playing: bool,
+    checked: bool,
 }
 
 export struct PlaylistItem {
@@ -41,6 +42,7 @@ export struct PeerItem {
     id: string,
     name: string,
     last-sync: string,
+    online: bool,
 }
 
 global Theme {
@@ -147,27 +149,52 @@ component Card inherits Rectangle {
 component TrackRow inherits Rectangle {
     in property <TrackItem> item;
     in property <int> index;
-    in property <bool> selected;
     callback play();
-    callback select();
+    // Click, Ctrl+click or Shift+click on the row.
+    callback select(/* ctrl */ bool, /* shift */ bool);
+    callback toggle();
     height: 48px;
     border-radius: 6px;
-    background: root.selected ? #ffffff16 : ta.has-hover ? #ffffff0a : transparent;
+    background: root.item.checked ? #ffffff16 : ta.has-hover || box.has-hover ? #ffffff0a : transparent;
     ta := TouchArea {
-        clicked => { root.select(); }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.select(e.modifiers.control, e.modifiers.shift);
+            }
+        }
         double-clicked => { root.play(); }
     }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
         spacing: 14px;
-        Text {
+        // The row number, or a checkbox while hovered or checked.
+        Rectangle {
             width: 28px;
-            text: root.item.playing ? "\u{E767}" : "\{root.index + 1}";
-            font-family: root.item.playing ? Theme.icons : "Segoe UI";
-            color: root.item.playing ? Theme.accent : Theme.muted;
-            vertical-alignment: center;
-            horizontal-alignment: right;
+            Text {
+                width: 100%;
+                height: 100%;
+                visible: !(ta.has-hover || box.has-hover || root.item.checked);
+                text: root.item.playing ? "\u{E767}" : "\{root.index + 1}";
+                font-family: root.item.playing ? Theme.icons : "Segoe UI";
+                color: root.item.playing ? Theme.accent : Theme.muted;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+            }
+            Text {
+                width: 100%;
+                height: 100%;
+                visible: ta.has-hover || box.has-hover || root.item.checked;
+                text: root.item.checked ? "\u{E73A}" : "\u{E739}";
+                font-family: Theme.icons;
+                font-size: 16px;
+                color: root.item.checked ? Theme.accent : Theme.muted;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+            }
+            box := TouchArea {
+                clicked => { root.toggle(); }
+            }
         }
         VerticalLayout {
             horizontal-stretch: 3;
@@ -219,7 +246,7 @@ export component AppWindow inherits Window {
     in-out property <string> current-playlist-id;
     in-out property <string> current-playlist-name;
     in-out property <string> search;
-    in-out property <int> selected-index: -1;
+    in property <int> selected-count;
     in property <string> toast;
 
     in property <string> np-title: "Nothing playing";
@@ -270,10 +297,19 @@ export component AppWindow inherits Window {
     callback new-playlist(string);
     callback rename-playlist(string, string);
     callback delete-playlist(string);
-    callback add-to-playlist(string, string);
-    callback remove-from-playlist(int);
+    // Row actions: a row index acts on that row, or on the whole selection when the
+    // row is selected; -1 acts on the selection.
+    callback row-click(int, bool, bool);
+    callback row-toggle(int);
+    callback select-all();
+    callback clear-selection();
+    callback play-rows(int);
+    callback add-rows-to-playlist(int, string);
+    callback new-playlist-with(int);
+    callback remove-rows(int);
+    callback delete-rows(int);
     callback move-in-playlist(int, int);
-    callback delete-track(string);
+    callback sync-now();
     callback show-in-folder(string);
     callback import-files();
     callback rescan();
@@ -427,55 +463,145 @@ export component AppWindow inherits Window {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
-                if root.tracks.length > 0: ListView {
+                if root.tracks.length > 0: list-keys := FocusScope {
                     vertical-stretch: 1;
-                    for t[i] in root.tracks: ContextMenuArea {
-                        height: 48px;
-                        Menu {
-                            MenuItem {
-                                title: "Play";
-                                activated => { root.play-index(i); }
-                            }
+                    key-pressed(e) => {
+                        if e.modifiers.control && (e.text == "a" || e.text == "A") {
+                            root.select-all();
+                            return accept;
+                        }
+                        if e.text == Key.Delete && root.selected-count > 0 {
+                            root.delete-rows(-1);
+                            return accept;
+                        }
+                        if e.text == Key.Escape && root.selected-count > 0 {
+                            root.clear-selection();
+                            return accept;
+                        }
+                        reject
+                    }
+                    ListView {
+                        width: parent.width;
+                        height: parent.height;
+                        for t[i] in root.tracks: ContextMenuArea {
+                            property <bool> multi: t.checked && root.selected-count > 1;
+                            height: 48px;
                             Menu {
-                                title: "Add to playlist";
-                                for p in root.playlists: MenuItem {
-                                    title: p.name;
-                                    activated => { root.add-to-playlist(t.id, p.id); }
+                                MenuItem {
+                                    title: multi ? "Play \{root.selected-count} songs" : "Play";
+                                    activated => { root.play-rows(i); }
+                                }
+                                Menu {
+                                    title: multi ? "Add \{root.selected-count} songs to playlist" : "Add to playlist";
+                                    MenuItem {
+                                        title: "New playlist";
+                                        activated => { root.new-playlist-with(i); }
+                                    }
+                                    MenuSeparator { }
+                                    for p in root.playlists: MenuItem {
+                                        title: p.name;
+                                        activated => { root.add-rows-to-playlist(i, p.id); }
+                                    }
+                                }
+                                MenuItem {
+                                    title: multi ? "Remove \{root.selected-count} songs from this playlist" : "Remove from this playlist";
+                                    enabled: root.page == 1;
+                                    activated => { root.remove-rows(i); }
+                                }
+                                MenuItem {
+                                    title: "Move up";
+                                    enabled: root.page == 1 && !multi && i > 0;
+                                    activated => { root.move-in-playlist(i, i - 1); }
+                                }
+                                MenuItem {
+                                    title: "Move down";
+                                    enabled: root.page == 1 && !multi && i < root.tracks.length - 1;
+                                    activated => { root.move-in-playlist(i, i + 1); }
+                                }
+                                MenuItem {
+                                    title: "Show in folder";
+                                    enabled: !t.missing && !multi;
+                                    activated => { root.show-in-folder(t.id); }
+                                }
+                                MenuItem {
+                                    title: multi ? "Delete \{root.selected-count} songs from library (all devices)" : "Delete from library (all devices)";
+                                    activated => { root.delete-rows(i); }
                                 }
                             }
-                            MenuItem {
-                                title: "Remove from this playlist";
-                                enabled: root.page == 1;
-                                activated => { root.remove-from-playlist(i); }
-                            }
-                            MenuItem {
-                                title: "Move up";
-                                enabled: root.page == 1 && i > 0;
-                                activated => { root.move-in-playlist(i, i - 1); }
-                            }
-                            MenuItem {
-                                title: "Move down";
-                                enabled: root.page == 1 && i < root.tracks.length - 1;
-                                activated => { root.move-in-playlist(i, i + 1); }
-                            }
-                            MenuItem {
-                                title: "Show in folder";
-                                enabled: !t.missing;
-                                activated => { root.show-in-folder(t.id); }
-                            }
-                            MenuItem {
-                                title: "Delete from library (all devices)";
-                                activated => { root.delete-track(t.id); }
+                            TrackRow {
+                                x: 12px;
+                                width: parent.width - 24px;
+                                item: t;
+                                index: i;
+                                select(ctrl, shift) => {
+                                    list-keys.focus();
+                                    root.row-click(i, ctrl, shift);
+                                }
+                                toggle => {
+                                    list-keys.focus();
+                                    root.row-toggle(i);
+                                }
+                                play => { root.play-index(i); }
                             }
                         }
-                        TrackRow {
-                            x: 12px;
-                            width: parent.width - 24px;
-                            item: t;
-                            index: i;
-                            selected: root.selected-index == i;
-                            select => { root.selected-index = i; }
-                            play => { root.play-index(i); }
+                    }
+                }
+                // Actions for the selected songs.
+                if root.selected-count > 0: Rectangle {
+                    height: 52px;
+                    background: Theme.card;
+                    HorizontalLayout {
+                        padding-left: 24px;
+                        padding-right: 24px;
+                        padding-top: 10px;
+                        padding-bottom: 10px;
+                        spacing: 8px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.selected-count == 1 ? "1 song selected" : "\{root.selected-count} songs selected";
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+                        Button {
+                            text: "Play";
+                            clicked => { root.play-rows(-1); }
+                        }
+                        add-menu := ContextMenuArea {
+                            width: 130px;
+                            height: 32px;
+                            Menu {
+                                MenuItem {
+                                    title: "New playlist";
+                                    activated => { root.new-playlist-with(-1); }
+                                }
+                                MenuSeparator { }
+                                for p in root.playlists: MenuItem {
+                                    title: p.name;
+                                    activated => { root.add-rows-to-playlist(-1, p.id); }
+                                }
+                            }
+                            Button {
+                                width: 100%;
+                                height: 100%;
+                                text: "Add to playlist";
+                                clicked => { add-menu.show({ x: 0px, y: self.height }); }
+                            }
+                        }
+                        if root.page == 1: Button {
+                            text: "Remove from playlist";
+                            clicked => { root.remove-rows(-1); }
+                        }
+                        Button {
+                            text: "Delete";
+                            clicked => { root.delete-rows(-1); }
+                        }
+                        Button {
+                            text: "Select all";
+                            clicked => { root.select-all(); }
+                        }
+                        Button {
+                            text: "Clear";
+                            clicked => { root.clear-selection(); }
                         }
                     }
                 }
@@ -705,6 +831,21 @@ export component AppWindow inherits Window {
                             text: "No phone paired yet.";
                             color: Theme.muted;
                         }
+                        if root.peers.length > 0: HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                horizontal-stretch: 1;
+                                text: "While Songs;Gate is open on your phone, it syncs changes on its own. Sync now asks it to sync right away.";
+                                color: Theme.muted;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                            }
+                            Button {
+                                text: "Sync now";
+                                primary: true;
+                                clicked => { root.sync-now(); }
+                            }
+                        }
                         for p in root.peers: HorizontalLayout {
                             spacing: 12px;
                             Text {
@@ -714,8 +855,8 @@ export component AppWindow inherits Window {
                                 horizontal-stretch: 1;
                             }
                             Text {
-                                text: p.last-sync;
-                                color: Theme.muted;
+                                text: p.online ? "Connected" : p.last-sync;
+                                color: p.online ? Theme.accent : Theme.muted;
                                 vertical-alignment: center;
                             }
                             Button {
