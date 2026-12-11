@@ -7,7 +7,7 @@ plugins {
 
 // The version comes from the release tag (-Psongsgate.version=1.2.3). versionCode must grow with
 // every release for Android to install it as an update: 1.2.3 becomes 10203.
-val appVersion = (findProperty("songsgate.version") as String?)?.removePrefix("v") ?: "0.3.0"
+val appVersion = (findProperty("songsgate.version") as String?)?.removePrefix("v") ?: "1.0.0"
 val appVersionCode = appVersion.split(".").map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
     .let { (it + listOf(0, 0, 0)).take(3) }
     .let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
