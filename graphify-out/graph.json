@@ -4,19 +4,6 @@
   "graph": {},
   "nodes": [
     {
-      "id": "android_app_src_main_java_com_songsgate_player_data_models_trackrow",
-      "label": "TrackRow",
-      "_callable": true,
-      "_callable_class": true,
-      "_origin": "ast",
-      "community": 10,
-      "community_name": "Screens.kt",
-      "file_type": "code",
-      "norm_label": "trackrow",
-      "source_file": "android/app/src/main/java/com/songsgate/player/data/Models.kt",
-      "source_location": "L51"
-    },
-    {
       "id": "android_app_src_main_java_com_songsgate_player_player_playercontroller_nowplaying",
       "label": "NowPlaying",
       "_callable": true,
@@ -249,6 +236,19 @@
       "norm_label": "track",
       "source_file": "android/app/src/main/java/com/songsgate/player/data/Models.kt",
       "source_location": "L7"
+    },
+    {
+      "id": "android_app_src_main_java_com_songsgate_player_data_models_trackrow",
+      "label": "TrackRow",
+      "_callable": true,
+      "_callable_class": true,
+      "_origin": "ast",
+      "community": 3,
+      "community_name": "SyncClient",
+      "file_type": "code",
+      "norm_label": "trackrow",
+      "source_file": "android/app/src/main/java/com/songsgate/player/data/Models.kt",
+      "source_location": "L51"
     },
     {
       "id": "android_app_src_main_java_com_songsgate_player_sync_syncclient_hubinfo",
@@ -758,6 +758,18 @@
       "source_location": "L282"
     },
     {
+      "id": "android_app_src_main_java_com_songsgate_player_ui_screens_aboutcard",
+      "label": "AboutCard()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 10,
+      "community_name": "Screens.kt",
+      "file_type": "code",
+      "norm_label": "aboutcard()",
+      "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
+      "source_location": "L730"
+    },
+    {
       "id": "android_app_src_main_java_com_songsgate_player_ui_screens_addtoplaylistdialog",
       "label": "AddToPlaylistDialog()",
       "_callable": true,
@@ -803,7 +815,7 @@
       "file_type": "code",
       "norm_label": "artwork()",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L731"
+      "source_location": "L755"
     },
     {
       "id": "android_app_src_main_java_com_songsgate_player_ui_screens_confirmdialog",
@@ -827,7 +839,7 @@
       "file_type": "code",
       "norm_label": "devicenamecard()",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L716"
+      "source_location": "L717"
     },
     {
       "id": "android_app_src_main_java_com_songsgate_player_ui_screens_empty",
@@ -887,7 +899,7 @@
       "file_type": "code",
       "norm_label": "miniplayer()",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L744"
+      "source_location": "L768"
     },
     {
       "id": "android_app_src_main_java_com_songsgate_player_ui_screens_namedialog",
@@ -911,7 +923,7 @@
       "file_type": "code",
       "norm_label": "nowplayingsheet()",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L767"
+      "source_location": "L791"
     },
     {
       "id": "android_app_src_main_java_com_songsgate_player_ui_screens_paircard",
@@ -923,7 +935,7 @@
       "file_type": "code",
       "norm_label": "paircard()",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L654"
+      "source_location": "L655"
     },
     {
       "id": "android_app_src_main_java_com_songsgate_player_ui_screens_playlistscreen",
@@ -1082,18 +1094,6 @@
       "source_location": "L63"
     },
     {
-      "id": "android_app_src_main_java_com_songsgate_player_yt_formats_ythit_withdetails",
-      "label": ".withDetails()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 10,
-      "community_name": "Screens.kt",
-      "file_type": "code",
-      "norm_label": ".withdetails()",
-      "source_file": "android/app/src/main/java/com/songsgate/player/yt/Formats.kt",
-      "source_location": "L45"
-    },
-    {
       "id": "android_app_src_main_java_com_songsgate_player_player_playbackservice_playbackservice_oncreate",
       "label": ".onCreate()",
       "_callable": true,
@@ -1238,18 +1238,6 @@
       "source_location": "L64"
     },
     {
-      "id": "android_app_src_main_java_com_songsgate_player_data_db_db_knownpaths",
-      "label": ".knownPaths()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 21,
-      "community_name": "Formats",
-      "file_type": "code",
-      "norm_label": ".knownpaths()",
-      "source_file": "android/app/src/main/java/com/songsgate/player/data/Db.kt",
-      "source_location": "L169"
-    },
-    {
       "id": "android_app_src_main_java_com_songsgate_player_yt_formats_choice_sizetext",
       "label": ".sizeText()",
       "_callable": true,
@@ -1272,18 +1260,6 @@
       "norm_label": ".abr()",
       "source_file": "android/app/src/main/java/com/songsgate/player/yt/Formats.kt",
       "source_location": "L102"
-    },
-    {
-      "id": "android_app_src_main_java_com_songsgate_player_yt_formats_formats_add",
-      "label": ".add()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 21,
-      "community_name": "Formats",
-      "file_type": "code",
-      "norm_label": ".add()",
-      "source_file": "android/app/src/main/java/com/songsgate/player/yt/Formats.kt",
-      "source_location": "L97"
     },
     {
       "id": "android_app_src_main_java_com_songsgate_player_yt_formats_formats_audioformats",
@@ -1466,6 +1442,18 @@
       "source_location": "L217"
     },
     {
+      "id": "android_app_src_main_java_com_songsgate_player_yt_formats_ythit_withdetails",
+      "label": ".withDetails()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 21,
+      "community_name": "Formats",
+      "file_type": "code",
+      "norm_label": ".withdetails()",
+      "source_file": "android/app/src/main/java/com/songsgate/player/yt/Formats.kt",
+      "source_location": "L45"
+    },
+    {
       "id": "android_app_src_test_java_com_songsgate_player_formatstest_formatstest_fallsbacktobestaudiowithoutformats",
       "label": ".fallsBackToBestAudioWithoutFormats()",
       "_callable": true,
@@ -1560,6 +1548,18 @@
       "norm_label": ".fromjson()",
       "source_file": "android/app/src/main/java/com/songsgate/player/data/Models.kt",
       "source_location": "L95"
+    },
+    {
+      "id": "android_app_src_main_java_com_songsgate_player_data_models_changeset_isempty",
+      "label": ".isEmpty()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 3,
+      "community_name": "SyncClient",
+      "file_type": "code",
+      "norm_label": ".isempty()",
+      "source_file": "android/app/src/main/java/com/songsgate/player/data/Models.kt",
+      "source_location": "L88"
     },
     {
       "id": "android_app_src_main_java_com_songsgate_player_data_models_changeset_tojson",
@@ -2558,18 +2558,6 @@
       "source_location": "L344"
     },
     {
-      "id": "android_app_src_main_java_com_songsgate_player_data_models_changeset_isempty",
-      "label": ".isEmpty()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 6,
-      "community_name": "SyncManager",
-      "file_type": "code",
-      "norm_label": ".isempty()",
-      "source_file": "android/app/src/main/java/com/songsgate/player/data/Models.kt",
-      "source_location": "L88"
-    },
-    {
       "id": "android_app_src_main_java_com_songsgate_player_sync_discovery_discovery_hubs",
       "label": ".hubs()",
       "_callable": true,
@@ -2858,6 +2846,18 @@
       "source_location": "L228"
     },
     {
+      "id": "android_app_src_main_java_com_songsgate_player_data_db_db_knownpaths",
+      "label": ".knownPaths()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 7,
+      "community_name": "Db",
+      "file_type": "code",
+      "norm_label": ".knownpaths()",
+      "source_file": "android/app/src/main/java/com/songsgate/player/data/Db.kt",
+      "source_location": "L169"
+    },
+    {
       "id": "android_app_src_main_java_com_songsgate_player_data_db_db_localchanges",
       "label": ".localChanges()",
       "_callable": true,
@@ -3108,6 +3108,18 @@
       "norm_label": ".writetrack()",
       "source_file": "android/app/src/main/java/com/songsgate/player/data/Db.kt",
       "source_location": "L110"
+    },
+    {
+      "id": "android_app_src_main_java_com_songsgate_player_yt_formats_formats_add",
+      "label": ".add()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 7,
+      "community_name": "Db",
+      "file_type": "code",
+      "norm_label": ".add()",
+      "source_file": "android/app/src/main/java/com/songsgate/player/yt/Formats.kt",
+      "source_location": "L97"
     },
     {
       "id": "android_app_src_main_java_com_songsgate_player_songsgateapp_songsgateapp_oncreate",
@@ -3385,6 +3397,17 @@
       "source_location": ""
     },
     {
+      "id": "bool",
+      "label": "BOOL",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "App",
+      "file_type": "code",
+      "norm_label": "bool",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
       "id": "downloaditem",
       "label": "DownloadItem",
       "_origin": "ast",
@@ -3396,6 +3419,28 @@
       "source_location": ""
     },
     {
+      "id": "filedialog",
+      "label": "FileDialog",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "App",
+      "file_type": "code",
+      "norm_label": "filedialog",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "hwnd",
+      "label": "HWND",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "App",
+      "file_type": "code",
+      "norm_label": "hwnd",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
       "id": "into",
       "label": "Into",
       "_origin": "ast",
@@ -3403,6 +3448,17 @@
       "community_name": "App",
       "file_type": "code",
       "norm_label": "into",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "lparam",
+      "label": "LPARAM",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "App",
+      "file_type": "code",
+      "norm_label": "lparam",
       "source_file": "",
       "source_location": ""
     },
@@ -3462,6 +3518,17 @@
       "source_location": ""
     },
     {
+      "id": "t",
+      "label": "T",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "App",
+      "file_type": "code",
+      "norm_label": "t",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
       "id": "trackitem",
       "label": "TrackItem",
       "_origin": "ast",
@@ -3514,7 +3581,7 @@
       "file_type": "code",
       "norm_label": "add_to_playlist()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1553"
+      "source_location": "L1624"
     },
     {
       "id": "windows_songsgate_app_src_main_added_message",
@@ -3525,7 +3592,7 @@
       "file_type": "code",
       "norm_label": "added_message()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1543"
+      "source_location": "L1614"
     },
     {
       "id": "windows_songsgate_app_src_main_ago",
@@ -3536,7 +3603,7 @@
       "file_type": "code",
       "norm_label": "ago()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L112"
+      "source_location": "L119"
     },
     {
       "id": "windows_songsgate_app_src_main_app",
@@ -3547,7 +3614,7 @@
       "file_type": "code",
       "norm_label": "app",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L83"
+      "source_location": "L90"
     },
     {
       "id": "windows_songsgate_app_src_main_app_add_rows_to_playlist",
@@ -3558,7 +3625,7 @@
       "file_type": "code",
       "norm_label": ".add_rows_to_playlist()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L831"
+      "source_location": "L865"
     },
     {
       "id": "windows_songsgate_app_src_main_app_advance",
@@ -3569,7 +3636,7 @@
       "file_type": "code",
       "norm_label": ".advance()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L604"
+      "source_location": "L639"
     },
     {
       "id": "windows_songsgate_app_src_main_app_choose_library_folder",
@@ -3580,7 +3647,7 @@
       "file_type": "code",
       "norm_label": ".choose_library_folder()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1097"
+      "source_location": "L1127"
     },
     {
       "id": "windows_songsgate_app_src_main_app_clear_selection",
@@ -3591,7 +3658,18 @@
       "file_type": "code",
       "norm_label": ".clear_selection()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L480"
+      "source_location": "L515"
+    },
+    {
+      "id": "windows_songsgate_app_src_main_app_confirm",
+      "label": ".confirm()",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "App",
+      "file_type": "code",
+      "norm_label": ".confirm()",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L327"
     },
     {
       "id": "windows_songsgate_app_src_main_app_cover_for",
@@ -3602,7 +3680,7 @@
       "file_type": "code",
       "norm_label": ".cover_for()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L662"
+      "source_location": "L697"
     },
     {
       "id": "windows_songsgate_app_src_main_app_cycle_repeat",
@@ -3613,7 +3691,18 @@
       "file_type": "code",
       "norm_label": ".cycle_repeat()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L712"
+      "source_location": "L747"
+    },
+    {
+      "id": "windows_songsgate_app_src_main_app_delete_ids",
+      "label": ".delete_ids()",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "App",
+      "file_type": "code",
+      "norm_label": ".delete_ids()",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1007"
     },
     {
       "id": "windows_songsgate_app_src_main_app_delete_playlist",
@@ -3624,7 +3713,7 @@
       "file_type": "code",
       "norm_label": ".delete_playlist()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L815"
+      "source_location": "L850"
     },
     {
       "id": "windows_songsgate_app_src_main_app_delete_rows",
@@ -3635,7 +3724,18 @@
       "file_type": "code",
       "norm_label": ".delete_rows()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L956"
+      "source_location": "L990"
+    },
+    {
+      "id": "windows_songsgate_app_src_main_app_file_dialog",
+      "label": ".file_dialog()",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "App",
+      "file_type": "code",
+      "norm_label": ".file_dialog()",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L322"
     },
     {
       "id": "windows_songsgate_app_src_main_app_first_use_note",
@@ -3646,7 +3746,7 @@
       "file_type": "code",
       "norm_label": ".first_use_note()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1177"
+      "source_location": "L1207"
     },
     {
       "id": "windows_songsgate_app_src_main_app_import_files",
@@ -3657,7 +3757,7 @@
       "file_type": "code",
       "norm_label": ".import_files()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1039"
+      "source_location": "L1069"
     },
     {
       "id": "windows_songsgate_app_src_main_app_load_ytdlp_version",
@@ -3668,7 +3768,7 @@
       "file_type": "code",
       "norm_label": ".load_ytdlp_version()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1124"
+      "source_location": "L1154"
     },
     {
       "id": "windows_songsgate_app_src_main_app_mark_playing",
@@ -3679,7 +3779,7 @@
       "file_type": "code",
       "norm_label": ".mark_playing()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L523"
+      "source_location": "L558"
     },
     {
       "id": "windows_songsgate_app_src_main_app_move_in_playlist",
@@ -3690,7 +3790,7 @@
       "file_type": "code",
       "norm_label": ".move_in_playlist()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L913"
+      "source_location": "L947"
     },
     {
       "id": "windows_songsgate_app_src_main_app_new_playlist",
@@ -3701,7 +3801,7 @@
       "file_type": "code",
       "norm_label": ".new_playlist()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L787"
+      "source_location": "L822"
     },
     {
       "id": "windows_songsgate_app_src_main_app_new_playlist_with",
@@ -3712,7 +3812,7 @@
       "file_type": "code",
       "norm_label": ".new_playlist_with()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L856"
+      "source_location": "L890"
     },
     {
       "id": "windows_songsgate_app_src_main_app_open_picker",
@@ -3723,7 +3823,7 @@
       "file_type": "code",
       "norm_label": ".open_picker()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1287"
+      "source_location": "L1317"
     },
     {
       "id": "windows_songsgate_app_src_main_app_play_all",
@@ -3734,7 +3834,7 @@
       "file_type": "code",
       "norm_label": ".play_all()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L584"
+      "source_location": "L619"
     },
     {
       "id": "windows_songsgate_app_src_main_app_play_current_or_skip",
@@ -3745,7 +3845,7 @@
       "file_type": "code",
       "norm_label": ".play_current_or_skip()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L593"
+      "source_location": "L628"
     },
     {
       "id": "windows_songsgate_app_src_main_app_play_id",
@@ -3756,7 +3856,7 @@
       "file_type": "code",
       "norm_label": ".play_id()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L635"
+      "source_location": "L670"
     },
     {
       "id": "windows_songsgate_app_src_main_app_play_index",
@@ -3767,7 +3867,7 @@
       "file_type": "code",
       "norm_label": ".play_index()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L575"
+      "source_location": "L610"
     },
     {
       "id": "windows_songsgate_app_src_main_app_play_rows",
@@ -3778,7 +3878,7 @@
       "file_type": "code",
       "norm_label": ".play_rows()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L943"
+      "source_location": "L977"
     },
     {
       "id": "windows_songsgate_app_src_main_app_prev",
@@ -3789,7 +3889,7 @@
       "file_type": "code",
       "norm_label": ".prev()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L624"
+      "source_location": "L659"
     },
     {
       "id": "windows_songsgate_app_src_main_app_refresh_all",
@@ -3800,7 +3900,7 @@
       "file_type": "code",
       "norm_label": ".refresh_all()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L345"
+      "source_location": "L380"
     },
     {
       "id": "windows_songsgate_app_src_main_app_refresh_peers",
@@ -3811,7 +3911,7 @@
       "file_type": "code",
       "norm_label": ".refresh_peers()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L535"
+      "source_location": "L570"
     },
     {
       "id": "windows_songsgate_app_src_main_app_refresh_playlists",
@@ -3822,7 +3922,7 @@
       "file_type": "code",
       "norm_label": ".refresh_playlists()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L352"
+      "source_location": "L387"
     },
     {
       "id": "windows_songsgate_app_src_main_app_refresh_view",
@@ -3833,7 +3933,7 @@
       "file_type": "code",
       "norm_label": ".refresh_view()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L369"
+      "source_location": "L404"
     },
     {
       "id": "windows_songsgate_app_src_main_app_remove_rows",
@@ -3844,7 +3944,7 @@
       "file_type": "code",
       "norm_label": ".remove_rows()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L887"
+      "source_location": "L921"
     },
     {
       "id": "windows_songsgate_app_src_main_app_rename_playlist",
@@ -3855,7 +3955,7 @@
       "file_type": "code",
       "norm_label": ".rename_playlist()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L802"
+      "source_location": "L837"
     },
     {
       "id": "windows_songsgate_app_src_main_app_rescan",
@@ -3866,7 +3966,7 @@
       "file_type": "code",
       "norm_label": ".rescan()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1077"
+      "source_location": "L1107"
     },
     {
       "id": "windows_songsgate_app_src_main_app_row_click",
@@ -3877,7 +3977,7 @@
       "file_type": "code",
       "norm_label": ".row_click()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L446"
+      "source_location": "L481"
     },
     {
       "id": "windows_songsgate_app_src_main_app_save_device_name",
@@ -3888,7 +3988,7 @@
       "file_type": "code",
       "norm_label": ".save_device_name()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1105"
+      "source_location": "L1135"
     },
     {
       "id": "windows_songsgate_app_src_main_app_seek",
@@ -3899,7 +3999,7 @@
       "file_type": "code",
       "norm_label": ".seek()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L695"
+      "source_location": "L730"
     },
     {
       "id": "windows_songsgate_app_src_main_app_select_all",
@@ -3910,7 +4010,7 @@
       "file_type": "code",
       "norm_label": ".select_all()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L471"
+      "source_location": "L506"
     },
     {
       "id": "windows_songsgate_app_src_main_app_set_details",
@@ -3921,7 +4021,7 @@
       "file_type": "code",
       "norm_label": ".set_details()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1250"
+      "source_location": "L1280"
     },
     {
       "id": "windows_songsgate_app_src_main_app_set_download",
@@ -3932,7 +4032,7 @@
       "file_type": "code",
       "norm_label": ".set_download()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1151"
+      "source_location": "L1181"
     },
     {
       "id": "windows_songsgate_app_src_main_app_set_thumb",
@@ -3943,7 +4043,7 @@
       "file_type": "code",
       "norm_label": ".set_thumb()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1269"
+      "source_location": "L1299"
     },
     {
       "id": "windows_songsgate_app_src_main_app_show_checks",
@@ -3954,7 +4054,7 @@
       "file_type": "code",
       "norm_label": ".show_checks()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L489"
+      "source_location": "L524"
     },
     {
       "id": "windows_songsgate_app_src_main_app_show_in_folder",
@@ -3965,7 +4065,7 @@
       "file_type": "code",
       "norm_label": ".show_in_folder()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1033"
+      "source_location": "L1063"
     },
     {
       "id": "windows_songsgate_app_src_main_app_show_library",
@@ -3976,7 +4076,7 @@
       "file_type": "code",
       "norm_label": ".show_library()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L556"
+      "source_location": "L591"
     },
     {
       "id": "windows_songsgate_app_src_main_app_show_playlist",
@@ -3987,7 +4087,7 @@
       "file_type": "code",
       "norm_label": ".show_playlist()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L563"
+      "source_location": "L598"
     },
     {
       "id": "windows_songsgate_app_src_main_app_start_hub",
@@ -3998,7 +4098,7 @@
       "file_type": "code",
       "norm_label": ".start_hub()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L308"
+      "source_location": "L343"
     },
     {
       "id": "windows_songsgate_app_src_main_app_sync_now",
@@ -4009,7 +4109,7 @@
       "file_type": "code",
       "norm_label": ".sync_now()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1021"
+      "source_location": "L1051"
     },
     {
       "id": "windows_songsgate_app_src_main_app_target_ids",
@@ -4020,7 +4120,7 @@
       "file_type": "code",
       "norm_label": ".target_ids()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L516"
+      "source_location": "L551"
     },
     {
       "id": "windows_songsgate_app_src_main_app_targets",
@@ -4031,7 +4131,7 @@
       "file_type": "code",
       "norm_label": ".targets()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L503"
+      "source_location": "L538"
     },
     {
       "id": "windows_songsgate_app_src_main_app_tick",
@@ -4042,7 +4142,7 @@
       "file_type": "code",
       "norm_label": ".tick()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L721"
+      "source_location": "L756"
     },
     {
       "id": "windows_songsgate_app_src_main_app_toast",
@@ -4053,7 +4153,7 @@
       "file_type": "code",
       "norm_label": ".toast()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L301"
+      "source_location": "L336"
     },
     {
       "id": "windows_songsgate_app_src_main_app_toggle_play",
@@ -4064,7 +4164,7 @@
       "file_type": "code",
       "norm_label": ".toggle_play()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L687"
+      "source_location": "L722"
     },
     {
       "id": "windows_songsgate_app_src_main_app_toggle_shuffle",
@@ -4075,7 +4175,7 @@
       "file_type": "code",
       "norm_label": ".toggle_shuffle()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L702"
+      "source_location": "L737"
     },
     {
       "id": "windows_songsgate_app_src_main_app_ui",
@@ -4086,7 +4186,7 @@
       "file_type": "code",
       "norm_label": ".ui()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L297"
+      "source_location": "L317"
     },
     {
       "id": "windows_songsgate_app_src_main_app_update_ytdlp",
@@ -4097,7 +4197,7 @@
       "file_type": "code",
       "norm_label": ".update_ytdlp()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1133"
+      "source_location": "L1163"
     },
     {
       "id": "windows_songsgate_app_src_main_app_yt_download",
@@ -4108,7 +4208,7 @@
       "file_type": "code",
       "norm_label": ".yt_download()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1350"
+      "source_location": "L1380"
     },
     {
       "id": "windows_songsgate_app_src_main_app_yt_open_result",
@@ -4119,7 +4219,7 @@
       "file_type": "code",
       "norm_label": ".yt_open_result()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1279"
+      "source_location": "L1309"
     },
     {
       "id": "windows_songsgate_app_src_main_app_yt_pick",
@@ -4130,7 +4230,7 @@
       "file_type": "code",
       "norm_label": ".yt_pick()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1343"
+      "source_location": "L1373"
     },
     {
       "id": "windows_songsgate_app_src_main_app_yt_search",
@@ -4141,7 +4241,7 @@
       "file_type": "code",
       "norm_label": ".yt_search()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1181"
+      "source_location": "L1211"
     },
     {
       "id": "windows_songsgate_app_src_main_app_yt_submit",
@@ -4152,7 +4252,7 @@
       "file_type": "code",
       "norm_label": ".yt_submit()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1164"
+      "source_location": "L1194"
     },
     {
       "id": "windows_songsgate_app_src_main_bind_addr",
@@ -4163,7 +4263,7 @@
       "file_type": "code",
       "norm_label": "bind_addr()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L143"
+      "source_location": "L150"
     },
     {
       "id": "windows_songsgate_app_src_main_default_root",
@@ -4174,7 +4274,7 @@
       "file_type": "code",
       "norm_label": "default_root()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L100"
+      "source_location": "L107"
     },
     {
       "id": "windows_songsgate_app_src_main_detail_workers",
@@ -4185,7 +4285,7 @@
       "file_type": "code",
       "norm_label": "detail_workers",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L48"
+      "source_location": "L50"
     },
     {
       "id": "windows_songsgate_app_src_main_existing_download",
@@ -4196,7 +4296,7 @@
       "file_type": "code",
       "norm_label": "existing_download()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1518"
+      "source_location": "L1548"
     },
     {
       "id": "windows_songsgate_app_src_main_file_key",
@@ -4207,7 +4307,7 @@
       "file_type": "code",
       "norm_label": "file_key()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1535"
+      "source_location": "L1565"
     },
     {
       "id": "windows_songsgate_app_src_main_finished_message",
@@ -4218,7 +4318,7 @@
       "file_type": "code",
       "norm_label": "finished_message()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1501"
+      "source_location": "L1531"
     },
     {
       "id": "windows_songsgate_app_src_main_fmt_ms",
@@ -4229,7 +4329,7 @@
       "file_type": "code",
       "norm_label": "fmt_ms()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L107"
+      "source_location": "L114"
     },
     {
       "id": "windows_songsgate_app_src_main_local_ip",
@@ -4240,7 +4340,7 @@
       "file_type": "code",
       "norm_label": "local_ip()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L125"
+      "source_location": "L132"
     },
     {
       "id": "windows_songsgate_app_src_main_main",
@@ -4251,7 +4351,7 @@
       "file_type": "code",
       "norm_label": "main()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L147"
+      "source_location": "L154"
     },
     {
       "id": "windows_songsgate_app_src_main_paths",
@@ -4262,7 +4362,7 @@
       "file_type": "code",
       "norm_label": "paths",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L50"
+      "source_location": "L52"
     },
     {
       "id": "windows_songsgate_app_src_main_port",
@@ -4273,7 +4373,7 @@
       "file_type": "code",
       "norm_label": "port()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L138"
+      "source_location": "L145"
     },
     {
       "id": "windows_songsgate_app_src_main_post",
@@ -4285,6 +4385,28 @@
       "norm_label": "post()",
       "source_file": "windows/songsgate-app/src/main.rs",
       "source_location": "L43"
+    },
+    {
+      "id": "windows_songsgate_app_src_main_repo_url",
+      "label": "REPO_URL",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "App",
+      "file_type": "code",
+      "norm_label": "repo_url",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L47"
+    },
+    {
+      "id": "windows_songsgate_app_src_main_reveal_dialog",
+      "label": "reveal_dialog()",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "App",
+      "file_type": "code",
+      "norm_label": "reveal_dialog()",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1593"
     },
     {
       "id": "windows_songsgate_app_src_main_rs_arc",
@@ -4460,7 +4582,7 @@
       "file_type": "code",
       "norm_label": "songs()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1539"
+      "source_location": "L1610"
     },
     {
       "id": "windows_songsgate_app_src_main_test_home",
@@ -4471,7 +4593,7 @@
       "file_type": "code",
       "norm_label": "test_home()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L133"
+      "source_location": "L140"
     },
     {
       "id": "windows_songsgate_app_src_main_uuid_like",
@@ -4482,7 +4604,7 @@
       "file_type": "code",
       "norm_label": "uuid_like()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1564"
+      "source_location": "L1635"
     },
     {
       "id": "windows_songsgate_app_src_main_wire",
@@ -4493,7 +4615,7 @@
       "file_type": "code",
       "norm_label": "wire()",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L232"
+      "source_location": "L240"
     },
     {
       "id": "windows_songsgate_app_src_main_with_app",
@@ -4505,6 +4627,17 @@
       "norm_label": "with_app()",
       "source_file": "windows/songsgate-app/src/main.rs",
       "source_location": "L35"
+    },
+    {
+      "id": "windows_songsgate_app_src_main_with_visible_dialogs",
+      "label": "with_visible_dialogs()",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "App",
+      "file_type": "code",
+      "norm_label": "with_visible_dialogs()",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1571"
     },
     {
       "id": "windows_songsgate_core_src_lib_now_ms",
@@ -4639,6 +4772,17 @@
       "source_location": ""
     },
     {
+      "id": "onyes",
+      "label": "OnYes",
+      "_origin": "ast",
+      "community": 1,
+      "community_name": "server.rs",
+      "file_type": "code",
+      "norm_label": "onyes",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
       "id": "query",
       "label": "Query",
       "_origin": "ast",
@@ -4724,7 +4868,7 @@
       "file_type": "code",
       "norm_label": "state",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L57"
+      "source_location": "L62"
     },
     {
       "id": "windows_songsgate_core_src_server",
@@ -8875,7 +9019,7 @@
       "source_file": "windows/songsgate-app/Cargo.toml",
       "source_location": "L1",
       "type": "package",
-      "version": "0.2.0"
+      "version": "0.2.2"
     },
     {
       "id": "pkg_songsgate_core",
@@ -9509,7 +9653,7 @@
       "node_kind": "heading",
       "norm_label": "android",
       "source_file": "README.md",
-      "source_location": "L59"
+      "source_location": "L61"
     },
     {
       "id": "readme_building",
@@ -9521,7 +9665,7 @@
       "node_kind": "heading",
       "norm_label": "building",
       "source_file": "README.md",
-      "source_location": "L43"
+      "source_location": "L45"
     },
     {
       "id": "readme_how_sync_works",
@@ -9533,7 +9677,7 @@
       "node_kind": "heading",
       "norm_label": "how sync works",
       "source_file": "README.md",
-      "source_location": "L91"
+      "source_location": "L93"
     },
     {
       "id": "readme_licenses",
@@ -9545,7 +9689,7 @@
       "node_kind": "heading",
       "norm_label": "licenses",
       "source_file": "README.md",
-      "source_location": "L95"
+      "source_location": "L97"
     },
     {
       "id": "readme_publishing_a_release",
@@ -9557,7 +9701,7 @@
       "node_kind": "heading",
       "norm_label": "publishing a release",
       "source_file": "README.md",
-      "source_location": "L72"
+      "source_location": "L74"
     },
     {
       "id": "readme_songs_gate",
@@ -9581,7 +9725,7 @@
       "node_kind": "heading",
       "norm_label": "testing sync on one pc",
       "source_file": "README.md",
-      "source_location": "L83"
+      "source_location": "L85"
     },
     {
       "id": "readme_using_it",
@@ -9605,7 +9749,7 @@
       "node_kind": "heading",
       "norm_label": "windows",
       "source_file": "README.md",
-      "source_location": "L45"
+      "source_location": "L47"
     },
     {
       "id": "readme_youtube",
@@ -9617,7 +9761,7 @@
       "node_kind": "heading",
       "norm_label": "youtube",
       "source_file": "README.md",
-      "source_location": "L33"
+      "source_location": "L35"
     },
     {
       "id": "android_app_src_main_java_com_songsgate_player_data_library",
@@ -12793,7 +12937,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L738",
+      "source_location": "L762",
       "weight": 1.0
     },
     {
@@ -12805,7 +12949,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L724",
+      "source_location": "L725",
       "weight": 1.0
     },
     {
@@ -12937,7 +13081,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L752",
+      "source_location": "L776",
       "weight": 1.0
     },
     {
@@ -12949,7 +13093,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L753",
+      "source_location": "L777",
       "weight": 1.0
     },
     {
@@ -12961,7 +13105,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L776",
+      "source_location": "L800",
       "weight": 1.0
     },
     {
@@ -12973,7 +13117,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L786",
+      "source_location": "L810",
       "weight": 1.0
     },
     {
@@ -12985,7 +13129,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L787",
+      "source_location": "L811",
       "weight": 1.0
     },
     {
@@ -12997,7 +13141,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L673",
+      "source_location": "L674",
       "weight": 1.0
     },
     {
@@ -13194,6 +13338,18 @@
     },
     {
       "source": "android_app_src_main_java_com_songsgate_player_ui_screens_syncscreen",
+      "target": "android_app_src_main_java_com_songsgate_player_ui_screens_aboutcard",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
+      "source_location": "L645",
+      "weight": 1.0
+    },
+    {
+      "source": "android_app_src_main_java_com_songsgate_player_ui_screens_syncscreen",
       "target": "android_app_src_main_java_com_songsgate_player_ui_screens_confirmdialog",
       "relation": "calls",
       "_origin": "ast",
@@ -13201,7 +13357,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L647",
+      "source_location": "L648",
       "weight": 1.0
     },
     {
@@ -14341,7 +14497,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L832",
+      "source_location": "L866",
       "weight": 1.0
     },
     {
@@ -14353,7 +14509,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L848",
+      "source_location": "L882",
       "weight": 1.0
     },
     {
@@ -14365,7 +14521,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L848",
+      "source_location": "L882",
       "weight": 1.0
     },
     {
@@ -14377,7 +14533,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L849",
+      "source_location": "L883",
       "weight": 1.0
     },
     {
@@ -14389,7 +14545,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L850",
+      "source_location": "L884",
       "weight": 1.0
     },
     {
@@ -14401,7 +14557,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L851",
+      "source_location": "L885",
       "weight": 1.0
     },
     {
@@ -14413,7 +14569,31 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L611",
+      "source_location": "L646",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_choose_library_folder",
+      "target": "windows_songsgate_app_src_main_app_file_dialog",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1128",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_choose_library_folder",
+      "target": "windows_songsgate_app_src_main_with_visible_dialogs",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1128",
       "weight": 1.0
     },
     {
@@ -14425,7 +14605,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1101",
+      "source_location": "L1131",
       "weight": 1.0
     },
     {
@@ -14437,7 +14617,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1102",
+      "source_location": "L1132",
       "weight": 1.0
     },
     {
@@ -14449,7 +14629,19 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L486",
+      "source_location": "L521",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_confirm",
+      "target": "windows_songsgate_app_src_main_app_ui",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L329",
       "weight": 1.0
     },
     {
@@ -14461,7 +14653,67 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L718",
+      "source_location": "L753",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_delete_ids",
+      "target": "windows_songsgate_app_src_main_app_ui",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1012",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_delete_ids",
+      "target": "windows_songsgate_app_src_main_app_toast",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1030",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_delete_ids",
+      "target": "windows_songsgate_app_src_main_app_clear_selection",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1044",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_delete_ids",
+      "target": "windows_songsgate_app_src_main_app_refresh_all",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1045",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_delete_playlist",
+      "target": "windows_songsgate_app_src_main_app_confirm",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L853",
       "weight": 1.0
     },
     {
@@ -14473,7 +14725,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L827",
+      "source_location": "L859",
       "weight": 1.0
     },
     {
@@ -14485,43 +14737,31 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L828",
+      "source_location": "L860",
       "weight": 1.0
     },
     {
       "source": "windows_songsgate_app_src_main_app_delete_rows",
-      "target": "windows_songsgate_app_src_main_app_toast",
+      "target": "windows_songsgate_app_src_main_app_confirm",
       "relation": "calls",
       "_origin": "ast",
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1000",
+      "source_location": "L1004",
       "weight": 1.0
     },
     {
       "source": "windows_songsgate_app_src_main_app_delete_rows",
-      "target": "windows_songsgate_app_src_main_app_clear_selection",
+      "target": "windows_songsgate_app_src_main_app_delete_ids",
       "relation": "calls",
       "_origin": "ast",
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1014",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app_delete_rows",
-      "target": "windows_songsgate_app_src_main_app_refresh_all",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "call",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1015",
+      "source_location": "L1004",
       "weight": 1.0
     },
     {
@@ -14533,11 +14773,11 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L957",
+      "source_location": "L991",
       "weight": 1.0
     },
     {
-      "source": "windows_songsgate_app_src_main_app_delete_rows",
+      "source": "windows_songsgate_app_src_main_app_file_dialog",
       "target": "windows_songsgate_app_src_main_app_ui",
       "relation": "calls",
       "_origin": "ast",
@@ -14545,7 +14785,31 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L982",
+      "source_location": "L323",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_import_files",
+      "target": "windows_songsgate_app_src_main_app_file_dialog",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1070",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_import_files",
+      "target": "windows_songsgate_app_src_main_with_visible_dialogs",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1074",
       "weight": 1.0
     },
     {
@@ -14557,7 +14821,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1049",
+      "source_location": "L1079",
       "weight": 1.0
     },
     {
@@ -14569,7 +14833,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1063",
+      "source_location": "L1093",
       "weight": 1.0
     },
     {
@@ -14581,7 +14845,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1072",
+      "source_location": "L1102",
       "weight": 1.0
     },
     {
@@ -14593,7 +14857,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1128",
+      "source_location": "L1158",
       "weight": 1.0
     },
     {
@@ -14605,7 +14869,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1128",
+      "source_location": "L1158",
       "weight": 1.0
     },
     {
@@ -14617,7 +14881,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L921",
+      "source_location": "L955",
       "weight": 1.0
     },
     {
@@ -14629,7 +14893,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L938",
+      "source_location": "L972",
       "weight": 1.0
     },
     {
@@ -14641,7 +14905,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L795",
+      "source_location": "L830",
       "weight": 1.0
     },
     {
@@ -14653,7 +14917,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L796",
+      "source_location": "L831",
       "weight": 1.0
     },
     {
@@ -14665,7 +14929,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L798",
+      "source_location": "L833",
       "weight": 1.0
     },
     {
@@ -14677,7 +14941,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L857",
+      "source_location": "L891",
       "weight": 1.0
     },
     {
@@ -14689,7 +14953,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L879",
+      "source_location": "L913",
       "weight": 1.0
     },
     {
@@ -14701,7 +14965,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L880",
+      "source_location": "L914",
       "weight": 1.0
     },
     {
@@ -14713,7 +14977,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L881",
+      "source_location": "L915",
       "weight": 1.0
     },
     {
@@ -14725,7 +14989,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1294",
+      "source_location": "L1324",
       "weight": 1.0
     },
     {
@@ -14737,7 +15001,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1296",
+      "source_location": "L1326",
       "weight": 1.0
     },
     {
@@ -14749,7 +15013,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1304",
+      "source_location": "L1334",
       "weight": 1.0
     },
     {
@@ -14761,107 +15025,11 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L590",
+      "source_location": "L625",
       "weight": 1.0
     },
     {
       "source": "windows_songsgate_app_src_main_app_play_current_or_skip",
-      "target": "windows_songsgate_app_src_main_app_play_id",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "call",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L596",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app_play_current_or_skip",
-      "target": "windows_songsgate_app_src_main_app_advance",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "call",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L599",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app_play_id",
-      "target": "windows_songsgate_app_src_main_app_cover_for",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "call",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L638",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app_play_id",
-      "target": "windows_songsgate_app_src_main_app_ui",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "call",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L647",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app_play_id",
-      "target": "windows_songsgate_app_src_main_app_mark_playing",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "call",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L657",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app_play_index",
-      "target": "windows_songsgate_app_src_main_app_play_current_or_skip",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "call",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L581",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app_play_rows",
-      "target": "windows_songsgate_app_src_main_app_targets",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "call",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L945",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app_play_rows",
-      "target": "windows_songsgate_app_src_main_app_play_current_or_skip",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "call",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L953",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app_prev",
       "target": "windows_songsgate_app_src_main_app_play_id",
       "relation": "calls",
       "_origin": "ast",
@@ -14873,6 +15041,102 @@
       "weight": 1.0
     },
     {
+      "source": "windows_songsgate_app_src_main_app_play_current_or_skip",
+      "target": "windows_songsgate_app_src_main_app_advance",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L634",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_play_id",
+      "target": "windows_songsgate_app_src_main_app_cover_for",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L673",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_play_id",
+      "target": "windows_songsgate_app_src_main_app_ui",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L682",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_play_id",
+      "target": "windows_songsgate_app_src_main_app_mark_playing",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L692",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_play_index",
+      "target": "windows_songsgate_app_src_main_app_play_current_or_skip",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L616",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_play_rows",
+      "target": "windows_songsgate_app_src_main_app_targets",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L979",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_play_rows",
+      "target": "windows_songsgate_app_src_main_app_play_current_or_skip",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L987",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_prev",
+      "target": "windows_songsgate_app_src_main_app_play_id",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L666",
+      "weight": 1.0
+    },
+    {
       "source": "windows_songsgate_app_src_main_app_refresh_all",
       "target": "windows_songsgate_app_src_main_app_refresh_playlists",
       "relation": "calls",
@@ -14881,7 +15145,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L346",
+      "source_location": "L381",
       "weight": 1.0
     },
     {
@@ -14893,7 +15157,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L347",
+      "source_location": "L382",
       "weight": 1.0
     },
     {
@@ -14905,7 +15169,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L348",
+      "source_location": "L383",
       "weight": 1.0
     },
     {
@@ -14917,7 +15181,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L349",
+      "source_location": "L384",
       "weight": 1.0
     },
     {
@@ -14929,7 +15193,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L548",
+      "source_location": "L583",
       "weight": 1.0
     },
     {
@@ -14941,7 +15205,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L551",
+      "source_location": "L586",
       "weight": 1.0
     },
     {
@@ -14953,7 +15217,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L366",
+      "source_location": "L401",
       "weight": 1.0
     },
     {
@@ -14965,7 +15229,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L370",
+      "source_location": "L405",
       "weight": 1.0
     },
     {
@@ -14977,7 +15241,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L418",
+      "source_location": "L453",
       "weight": 1.0
     },
     {
@@ -14989,7 +15253,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L888",
+      "source_location": "L922",
       "weight": 1.0
     },
     {
@@ -15001,7 +15265,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L892",
+      "source_location": "L926",
       "weight": 1.0
     },
     {
@@ -15013,7 +15277,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L908",
+      "source_location": "L942",
       "weight": 1.0
     },
     {
@@ -15025,7 +15289,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L909",
+      "source_location": "L943",
       "weight": 1.0
     },
     {
@@ -15037,7 +15301,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L910",
+      "source_location": "L944",
       "weight": 1.0
     },
     {
@@ -15049,7 +15313,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L811",
+      "source_location": "L846",
       "weight": 1.0
     },
     {
@@ -15061,7 +15325,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L812",
+      "source_location": "L847",
       "weight": 1.0
     },
     {
@@ -15073,7 +15337,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1082",
+      "source_location": "L1112",
       "weight": 1.0
     },
     {
@@ -15085,7 +15349,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1084",
+      "source_location": "L1114",
       "weight": 1.0
     },
     {
@@ -15097,7 +15361,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1092",
+      "source_location": "L1122",
       "weight": 1.0
     },
     {
@@ -15109,7 +15373,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L468",
+      "source_location": "L503",
       "weight": 1.0
     },
     {
@@ -15121,7 +15385,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1117",
+      "source_location": "L1147",
       "weight": 1.0
     },
     {
@@ -15133,7 +15397,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1119",
+      "source_location": "L1149",
       "weight": 1.0
     },
     {
@@ -15145,7 +15409,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L477",
+      "source_location": "L512",
       "weight": 1.0
     },
     {
@@ -15157,7 +15421,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L499",
+      "source_location": "L534",
       "weight": 1.0
     },
     {
@@ -15169,7 +15433,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L557",
+      "source_location": "L592",
       "weight": 1.0
     },
     {
@@ -15181,7 +15445,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L559",
+      "source_location": "L594",
       "weight": 1.0
     },
     {
@@ -15193,7 +15457,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L560",
+      "source_location": "L595",
       "weight": 1.0
     },
     {
@@ -15205,7 +15469,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L565",
+      "source_location": "L600",
       "weight": 1.0
     },
     {
@@ -15217,7 +15481,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L569",
+      "source_location": "L604",
       "weight": 1.0
     },
     {
@@ -15229,7 +15493,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L570",
+      "source_location": "L605",
       "weight": 1.0
     },
     {
@@ -15241,7 +15505,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L313",
+      "source_location": "L348",
       "weight": 1.0
     },
     {
@@ -15253,7 +15517,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L316",
+      "source_location": "L351",
       "weight": 1.0
     },
     {
@@ -15265,7 +15529,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L322",
+      "source_location": "L357",
       "weight": 1.0
     },
     {
@@ -15277,7 +15541,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L324",
+      "source_location": "L359",
       "weight": 1.0
     },
     {
@@ -15289,7 +15553,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L327",
+      "source_location": "L362",
       "weight": 1.0
     },
     {
@@ -15301,7 +15565,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1026",
+      "source_location": "L1056",
       "weight": 1.0
     },
     {
@@ -15313,7 +15577,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L517",
+      "source_location": "L552",
       "weight": 1.0
     },
     {
@@ -15325,7 +15589,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L722",
+      "source_location": "L757",
       "weight": 1.0
     },
     {
@@ -15337,7 +15601,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L727",
+      "source_location": "L762",
       "weight": 1.0
     },
     {
@@ -15349,7 +15613,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L750",
+      "source_location": "L785",
       "weight": 1.0
     },
     {
@@ -15361,7 +15625,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L753",
+      "source_location": "L788",
       "weight": 1.0
     },
     {
@@ -15373,7 +15637,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L759",
+      "source_location": "L794",
       "weight": 1.0
     },
     {
@@ -15385,7 +15649,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L776",
+      "source_location": "L811",
       "weight": 1.0
     },
     {
@@ -15397,7 +15661,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L302",
+      "source_location": "L337",
       "weight": 1.0
     },
     {
@@ -15409,7 +15673,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L689",
+      "source_location": "L724",
       "weight": 1.0
     },
     {
@@ -15421,7 +15685,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L709",
+      "source_location": "L744",
       "weight": 1.0
     },
     {
@@ -15433,7 +15697,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1135",
+      "source_location": "L1165",
       "weight": 1.0
     },
     {
@@ -15445,7 +15709,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1138",
+      "source_location": "L1168",
       "weight": 1.0
     },
     {
@@ -15457,7 +15721,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1146",
+      "source_location": "L1176",
       "weight": 1.0
     },
     {
@@ -15469,7 +15733,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1355",
+      "source_location": "L1385",
       "weight": 1.0
     },
     {
@@ -15481,7 +15745,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1372",
+      "source_location": "L1402",
       "weight": 1.0
     },
     {
@@ -15493,7 +15757,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1382",
+      "source_location": "L1412",
       "weight": 1.0
     },
     {
@@ -15505,7 +15769,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1391",
+      "source_location": "L1421",
       "weight": 1.0
     },
     {
@@ -15517,7 +15781,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1411",
+      "source_location": "L1441",
       "weight": 1.0
     },
     {
@@ -15529,7 +15793,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1421",
+      "source_location": "L1451",
       "weight": 1.0
     },
     {
@@ -15541,7 +15805,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1425",
+      "source_location": "L1455",
       "weight": 1.0
     },
     {
@@ -15553,7 +15817,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1430",
+      "source_location": "L1460",
       "weight": 1.0
     },
     {
@@ -15565,7 +15829,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1494",
+      "source_location": "L1524",
       "weight": 1.0
     },
     {
@@ -15577,7 +15841,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1495",
+      "source_location": "L1525",
       "weight": 1.0
     },
     {
@@ -15589,7 +15853,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1282",
+      "source_location": "L1312",
       "weight": 1.0
     },
     {
@@ -15601,7 +15865,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1346",
+      "source_location": "L1376",
       "weight": 1.0
     },
     {
@@ -15613,7 +15877,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1347",
+      "source_location": "L1377",
       "weight": 1.0
     },
     {
@@ -15625,7 +15889,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1187",
+      "source_location": "L1217",
       "weight": 1.0
     },
     {
@@ -15637,7 +15901,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1187",
+      "source_location": "L1217",
       "weight": 1.0
     },
     {
@@ -15649,7 +15913,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1196",
+      "source_location": "L1226",
       "weight": 1.0
     },
     {
@@ -15661,7 +15925,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1235",
+      "source_location": "L1265",
       "weight": 1.0
     },
     {
@@ -15673,7 +15937,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1244",
+      "source_location": "L1274",
       "weight": 1.0
     },
     {
@@ -15685,7 +15949,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1170",
+      "source_location": "L1200",
       "weight": 1.0
     },
     {
@@ -15697,7 +15961,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1171",
+      "source_location": "L1201",
       "weight": 1.0
     },
     {
@@ -15709,7 +15973,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1173",
+      "source_location": "L1203",
       "weight": 1.0
     },
     {
@@ -15721,7 +15985,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L148",
+      "source_location": "L155",
       "weight": 1.0
     },
     {
@@ -15733,7 +15997,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L173",
+      "source_location": "L180",
       "weight": 1.0
     },
     {
@@ -15745,7 +16009,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L173",
+      "source_location": "L180",
       "weight": 1.0
     },
     {
@@ -15757,7 +16021,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L209",
+      "source_location": "L216",
       "weight": 1.0
     },
     {
@@ -15769,7 +16033,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L210",
+      "source_location": "L217",
       "weight": 1.0
     },
     {
@@ -15781,7 +16045,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L213",
+      "source_location": "L221",
       "weight": 1.0
     },
     {
@@ -15793,7 +16057,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L214",
+      "source_location": "L222",
       "weight": 1.0
     },
     {
@@ -15805,7 +16069,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L217",
+      "source_location": "L225",
       "weight": 1.0
     },
     {
@@ -15817,7 +16081,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L217",
+      "source_location": "L225",
       "weight": 1.0
     },
     {
@@ -15841,7 +16105,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L233",
+      "source_location": "L241",
       "weight": 1.0
     },
     {
@@ -15853,7 +16117,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L233",
+      "source_location": "L241",
       "weight": 1.0
     },
     {
@@ -15865,7 +16129,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L234",
+      "source_location": "L242",
       "weight": 1.0
     },
     {
@@ -15877,7 +16141,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L235",
+      "source_location": "L243",
       "weight": 1.0
     },
     {
@@ -15889,7 +16153,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L236",
+      "source_location": "L244",
       "weight": 1.0
     },
     {
@@ -15901,7 +16165,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L237",
+      "source_location": "L245",
       "weight": 1.0
     },
     {
@@ -15913,7 +16177,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L238",
+      "source_location": "L246",
       "weight": 1.0
     },
     {
@@ -15925,7 +16189,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L240",
+      "source_location": "L248",
       "weight": 1.0
     },
     {
@@ -15937,7 +16201,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L241",
+      "source_location": "L249",
       "weight": 1.0
     },
     {
@@ -15949,7 +16213,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L242",
+      "source_location": "L250",
       "weight": 1.0
     },
     {
@@ -15961,7 +16225,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L243",
+      "source_location": "L251",
       "weight": 1.0
     },
     {
@@ -15973,7 +16237,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L244",
+      "source_location": "L252",
       "weight": 1.0
     },
     {
@@ -15985,7 +16249,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L247",
+      "source_location": "L255",
       "weight": 1.0
     },
     {
@@ -15997,7 +16261,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L248",
+      "source_location": "L256",
       "weight": 1.0
     },
     {
@@ -16009,7 +16273,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L251",
+      "source_location": "L259",
       "weight": 1.0
     },
     {
@@ -16021,7 +16285,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L252",
+      "source_location": "L260",
       "weight": 1.0
     },
     {
@@ -16033,7 +16297,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L253",
+      "source_location": "L261",
       "weight": 1.0
     },
     {
@@ -16045,7 +16309,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L254",
+      "source_location": "L262",
       "weight": 1.0
     },
     {
@@ -16057,7 +16321,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L256",
+      "source_location": "L264",
       "weight": 1.0
     },
     {
@@ -16069,7 +16333,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L257",
+      "source_location": "L265",
       "weight": 1.0
     },
     {
@@ -16081,7 +16345,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L258",
+      "source_location": "L266",
       "weight": 1.0
     },
     {
@@ -16093,7 +16357,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L259",
+      "source_location": "L267",
       "weight": 1.0
     },
     {
@@ -16105,7 +16369,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L260",
+      "source_location": "L268",
       "weight": 1.0
     },
     {
@@ -16117,7 +16381,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L261",
+      "source_location": "L269",
       "weight": 1.0
     },
     {
@@ -16129,7 +16393,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L262",
+      "source_location": "L270",
       "weight": 1.0
     },
     {
@@ -16141,7 +16405,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L263",
+      "source_location": "L271",
       "weight": 1.0
     },
     {
@@ -16153,7 +16417,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L264",
+      "source_location": "L272",
       "weight": 1.0
     },
     {
@@ -16165,7 +16429,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L265",
+      "source_location": "L282",
       "weight": 1.0
     },
     {
@@ -16177,7 +16441,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L266",
+      "source_location": "L283",
       "weight": 1.0
     },
     {
@@ -16189,7 +16453,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L267",
+      "source_location": "L284",
       "weight": 1.0
     },
     {
@@ -16201,7 +16465,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L268",
+      "source_location": "L285",
       "weight": 1.0
     },
     {
@@ -16213,7 +16477,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L269",
+      "source_location": "L286",
       "weight": 1.0
     },
     {
@@ -16225,7 +16489,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L270",
+      "source_location": "L287",
       "weight": 1.0
     },
     {
@@ -16237,7 +16501,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L279",
+      "source_location": "L296",
       "weight": 1.0
     },
     {
@@ -16249,7 +16513,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L280",
+      "source_location": "L297",
       "weight": 1.0
     },
     {
@@ -16261,7 +16525,19 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L287",
+      "source_location": "L304",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_with_visible_dialogs",
+      "target": "lparam",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "call",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1583",
       "weight": 1.0
     },
     {
@@ -18906,78 +19182,6 @@
     },
     {
       "source": "windows_songsgate_app_src_main_app",
-      "target": "weak",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "field",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L84",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app",
-      "target": "windows_songsgate_app_src_player_player",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "field",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L88",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app",
-      "target": "runtime",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "field",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L89",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app",
-      "target": "windows_songsgate_app_src_ytdlp_ytdlp",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "field",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L90",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app",
-      "target": "windows_songsgate_app_src_main_rs_arc",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "field",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L91",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app",
-      "target": "windows_songsgate_app_src_main_paths",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "field",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L92",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app",
       "target": "rc",
       "relation": "references",
       "_origin": "ast",
@@ -18985,7 +19189,7 @@
       "confidence_score": 1.0,
       "context": "field",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L95",
+      "source_location": "L102",
       "weight": 1.0
     },
     {
@@ -18997,7 +19201,79 @@
       "confidence_score": 1.0,
       "context": "field",
       "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L104",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "weak",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "field",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L91",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "windows_songsgate_app_src_player_player",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "field",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L95",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "runtime",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "field",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L96",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "windows_songsgate_app_src_ytdlp_ytdlp",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "field",
+      "source_file": "windows/songsgate-app/src/main.rs",
       "source_location": "L97",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "windows_songsgate_app_src_main_rs_arc",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "field",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L98",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "windows_songsgate_app_src_main_paths",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "field",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L99",
       "weight": 1.0
     },
     {
@@ -19009,7 +19285,7 @@
       "confidence_score": 1.0,
       "context": "field",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L53",
+      "source_location": "L55",
       "weight": 1.0
     },
     {
@@ -19021,7 +19297,7 @@
       "confidence_score": 1.0,
       "context": "field",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L63",
+      "source_location": "L68",
       "weight": 1.0
     },
     {
@@ -19033,7 +19309,7 @@
       "confidence_score": 1.0,
       "context": "field",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L66",
+      "source_location": "L71",
       "weight": 1.0
     },
     {
@@ -19045,7 +19321,7 @@
       "confidence_score": 1.0,
       "context": "field",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L75",
+      "source_location": "L80",
       "weight": 1.0
     },
     {
@@ -19057,7 +19333,7 @@
       "confidence_score": 1.0,
       "context": "field",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L80",
+      "source_location": "L87",
       "weight": 1.0
     },
     {
@@ -19758,78 +20034,6 @@
     },
     {
       "source": "windows_songsgate_app_src_main_app",
-      "target": "appwindow",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "generic_arg",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L84",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app",
-      "target": "windows_songsgate_app_src_main_rs_db",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "generic_arg",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L85",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app",
-      "target": "windows_songsgate_app_src_main_rs_pathbuf",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "generic_arg",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L86",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app",
-      "target": "windows_songsgate_app_src_main_rs_rwlock",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "generic_arg",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L86",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app",
-      "target": "windows_songsgate_core_src_server_hub",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "generic_arg",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L87",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app",
-      "target": "windows_songsgate_app_src_main_rs_mutex",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "generic_arg",
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L91",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main_app",
       "target": "trackitem",
       "relation": "references",
       "_origin": "ast",
@@ -19837,7 +20041,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L93",
+      "source_location": "L100",
       "weight": 1.0
     },
     {
@@ -19849,7 +20053,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L94",
+      "source_location": "L101",
       "weight": 1.0
     },
     {
@@ -19861,7 +20065,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L95",
+      "source_location": "L102",
       "weight": 1.0
     },
     {
@@ -19873,7 +20077,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L95",
+      "source_location": "L102",
       "weight": 1.0
     },
     {
@@ -19885,7 +20089,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L96",
+      "source_location": "L103",
       "weight": 1.0
     },
     {
@@ -19897,7 +20101,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L96",
+      "source_location": "L103",
       "weight": 1.0
     },
     {
@@ -19909,7 +20113,79 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L97",
+      "source_location": "L104",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "appwindow",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "generic_arg",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L91",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "windows_songsgate_app_src_main_rs_db",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "generic_arg",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L92",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "windows_songsgate_app_src_main_rs_pathbuf",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "generic_arg",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L93",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "windows_songsgate_app_src_main_rs_rwlock",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "generic_arg",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L93",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "windows_songsgate_core_src_server_hub",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "generic_arg",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L94",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "windows_songsgate_app_src_main_rs_mutex",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "generic_arg",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L98",
       "weight": 1.0
     },
     {
@@ -19921,7 +20197,19 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L662",
+      "source_location": "L697",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_delete_ids",
+      "target": "windows_songsgate_app_src_main_rs_string",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "generic_arg",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1007",
       "weight": 1.0
     },
     {
@@ -19933,7 +20221,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1151",
+      "source_location": "L1181",
       "weight": 1.0
     },
     {
@@ -19945,7 +20233,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L516",
+      "source_location": "L551",
       "weight": 1.0
     },
     {
@@ -19957,7 +20245,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L301",
+      "source_location": "L336",
       "weight": 1.0
     },
     {
@@ -19969,7 +20257,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1518",
+      "source_location": "L1548",
       "weight": 1.0
     },
     {
@@ -19981,7 +20269,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L125",
+      "source_location": "L132",
       "weight": 1.0
     },
     {
@@ -20005,7 +20293,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L75",
+      "source_location": "L80",
       "weight": 1.0
     },
     {
@@ -20017,7 +20305,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L80",
+      "source_location": "L85",
       "weight": 1.0
     },
     {
@@ -20029,7 +20317,19 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L80",
+      "source_location": "L85",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_state",
+      "target": "onyes",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "generic_arg",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L87",
       "weight": 1.0
     },
     {
@@ -20041,7 +20341,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L133",
+      "source_location": "L140",
       "weight": 1.0
     },
     {
@@ -23938,7 +24238,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L731",
+      "source_location": "L755",
       "weight": 1.0
     },
     {
@@ -23950,7 +24250,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L731",
+      "source_location": "L755",
       "weight": 1.0
     },
     {
@@ -23962,7 +24262,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L731",
+      "source_location": "L755",
       "weight": 1.0
     },
     {
@@ -23974,7 +24274,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L716",
+      "source_location": "L717",
       "weight": 1.0
     },
     {
@@ -24010,7 +24310,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L744",
+      "source_location": "L768",
       "weight": 1.0
     },
     {
@@ -24022,7 +24322,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L744",
+      "source_location": "L768",
       "weight": 1.0
     },
     {
@@ -24034,7 +24334,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L767",
+      "source_location": "L791",
       "weight": 1.0
     },
     {
@@ -24046,7 +24346,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L767",
+      "source_location": "L791",
       "weight": 1.0
     },
     {
@@ -24058,7 +24358,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L654",
+      "source_location": "L655",
       "weight": 1.0
     },
     {
@@ -24418,7 +24718,31 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1553",
+      "source_location": "L1624",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_confirm",
+      "target": "windows_songsgate_app_src_main_rs_fnonce",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "parameter_type",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L327",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_confirm",
+      "target": "windows_songsgate_app_src_main_rs_string",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "parameter_type",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L327",
       "weight": 1.0
     },
     {
@@ -24430,7 +24754,19 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L662",
+      "source_location": "L697",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_delete_ids",
+      "target": "windows_songsgate_app_src_main_rs_vec",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "parameter_type",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1007",
       "weight": 1.0
     },
     {
@@ -24442,7 +24778,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1287",
+      "source_location": "L1317",
       "weight": 1.0
     },
     {
@@ -24454,7 +24790,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1250",
+      "source_location": "L1280",
       "weight": 1.0
     },
     {
@@ -24466,7 +24802,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1151",
+      "source_location": "L1181",
       "weight": 1.0
     },
     {
@@ -24478,7 +24814,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1269",
+      "source_location": "L1299",
       "weight": 1.0
     },
     {
@@ -24490,7 +24826,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L301",
+      "source_location": "L336",
       "weight": 1.0
     },
     {
@@ -24502,7 +24838,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1350",
+      "source_location": "L1380",
       "weight": 1.0
     },
     {
@@ -24514,7 +24850,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1350",
+      "source_location": "L1380",
       "weight": 1.0
     },
     {
@@ -24526,7 +24862,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1350",
+      "source_location": "L1380",
       "weight": 1.0
     },
     {
@@ -24538,7 +24874,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1181",
+      "source_location": "L1211",
       "weight": 1.0
     },
     {
@@ -24550,7 +24886,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1164",
+      "source_location": "L1194",
       "weight": 1.0
     },
     {
@@ -24562,7 +24898,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1518",
+      "source_location": "L1548",
       "weight": 1.0
     },
     {
@@ -24602,6 +24938,30 @@
       "weight": 1.0
     },
     {
+      "source": "windows_songsgate_app_src_main_reveal_dialog",
+      "target": "hwnd",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "parameter_type",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1593",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_reveal_dialog",
+      "target": "lparam",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "parameter_type",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1593",
+      "weight": 1.0
+    },
+    {
       "source": "windows_songsgate_app_src_main_wire",
       "target": "appwindow",
       "relation": "references",
@@ -24610,7 +24970,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L232",
+      "source_location": "L240",
       "weight": 1.0
     },
     {
@@ -24635,6 +24995,18 @@
       "context": "parameter_type",
       "source_file": "windows/songsgate-app/src/main.rs",
       "source_location": "L35",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_with_visible_dialogs",
+      "target": "windows_songsgate_app_src_main_rs_fnonce",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "parameter_type",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1571",
       "weight": 1.0
     },
     {
@@ -25990,7 +26362,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1553",
+      "source_location": "L1624",
       "weight": 1.0
     },
     {
@@ -26002,7 +26374,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1543",
+      "source_location": "L1614",
       "weight": 1.0
     },
     {
@@ -26014,7 +26386,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L112",
+      "source_location": "L119",
       "weight": 1.0
     },
     {
@@ -26026,7 +26398,19 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L662",
+      "source_location": "L697",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app_file_dialog",
+      "target": "filedialog",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "return_type",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L322",
       "weight": 1.0
     },
     {
@@ -26038,7 +26422,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1177",
+      "source_location": "L1207",
       "weight": 1.0
     },
     {
@@ -26050,7 +26434,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L516",
+      "source_location": "L551",
       "weight": 1.0
     },
     {
@@ -26062,7 +26446,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L503",
+      "source_location": "L538",
       "weight": 1.0
     },
     {
@@ -26074,7 +26458,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L297",
+      "source_location": "L317",
       "weight": 1.0
     },
     {
@@ -26086,7 +26470,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L143",
+      "source_location": "L150",
       "weight": 1.0
     },
     {
@@ -26098,7 +26482,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L100",
+      "source_location": "L107",
       "weight": 1.0
     },
     {
@@ -26110,7 +26494,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1518",
+      "source_location": "L1548",
       "weight": 1.0
     },
     {
@@ -26122,7 +26506,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1535",
+      "source_location": "L1565",
       "weight": 1.0
     },
     {
@@ -26134,7 +26518,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1501",
+      "source_location": "L1531",
       "weight": 1.0
     },
     {
@@ -26146,7 +26530,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L107",
+      "source_location": "L114",
       "weight": 1.0
     },
     {
@@ -26158,7 +26542,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L125",
+      "source_location": "L132",
       "weight": 1.0
     },
     {
@@ -26170,7 +26554,19 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L147",
+      "source_location": "L154",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_reveal_dialog",
+      "target": "bool",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "return_type",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1593",
       "weight": 1.0
     },
     {
@@ -26182,7 +26578,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1539",
+      "source_location": "L1610",
       "weight": 1.0
     },
     {
@@ -26194,7 +26590,7 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L133",
+      "source_location": "L140",
       "weight": 1.0
     },
     {
@@ -26206,7 +26602,19 @@
       "confidence_score": 1.0,
       "context": "return_type",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1564",
+      "source_location": "L1635",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_with_visible_dialogs",
+      "target": "t",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "return_type",
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1571",
       "weight": 1.0
     },
     {
@@ -28145,7 +28553,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L654",
+      "source_location": "L655",
       "weight": 1.0
     },
     {
@@ -28156,7 +28564,18 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L716",
+      "source_location": "L717",
+      "weight": 1.0
+    },
+    {
+      "source": "android_app_src_main_java_com_songsgate_player_ui_screens",
+      "target": "android_app_src_main_java_com_songsgate_player_ui_screens_aboutcard",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
+      "source_location": "L730",
       "weight": 1.0
     },
     {
@@ -28167,7 +28586,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L731",
+      "source_location": "L755",
       "weight": 1.0
     },
     {
@@ -28178,7 +28597,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L744",
+      "source_location": "L768",
       "weight": 1.0
     },
     {
@@ -28189,7 +28608,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "android/app/src/main/java/com/songsgate/player/ui/Screens.kt",
-      "source_location": "L767",
+      "source_location": "L791",
       "weight": 1.0
     },
     {
@@ -29377,7 +29796,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "README.md",
-      "source_location": "L45",
+      "source_location": "L47",
       "weight": 1.0
     },
     {
@@ -29388,7 +29807,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "README.md",
-      "source_location": "L59",
+      "source_location": "L61",
       "weight": 1.0
     },
     {
@@ -29399,7 +29818,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "README.md",
-      "source_location": "L72",
+      "source_location": "L74",
       "weight": 1.0
     },
     {
@@ -29410,7 +29829,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "README.md",
-      "source_location": "L83",
+      "source_location": "L85",
       "weight": 1.0
     },
     {
@@ -29432,7 +29851,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "README.md",
-      "source_location": "L33",
+      "source_location": "L35",
       "weight": 1.0
     },
     {
@@ -29443,7 +29862,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "README.md",
-      "source_location": "L43",
+      "source_location": "L45",
       "weight": 1.0
     },
     {
@@ -29454,7 +29873,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "README.md",
-      "source_location": "L91",
+      "source_location": "L93",
       "weight": 1.0
     },
     {
@@ -29465,7 +29884,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "README.md",
-      "source_location": "L95",
+      "source_location": "L97",
       "weight": 1.0
     },
     {
@@ -29487,7 +29906,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L100",
+      "source_location": "L107",
       "weight": 1.0
     },
     {
@@ -29498,7 +29917,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L107",
+      "source_location": "L114",
       "weight": 1.0
     },
     {
@@ -29509,7 +29928,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L112",
+      "source_location": "L119",
       "weight": 1.0
     },
     {
@@ -29520,7 +29939,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L125",
+      "source_location": "L132",
       "weight": 1.0
     },
     {
@@ -29531,7 +29950,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L133",
+      "source_location": "L140",
       "weight": 1.0
     },
     {
@@ -29542,7 +29961,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L138",
+      "source_location": "L145",
       "weight": 1.0
     },
     {
@@ -29553,18 +29972,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L143",
-      "weight": 1.0
-    },
-    {
-      "source": "windows_songsgate_app_src_main",
-      "target": "windows_songsgate_app_src_main_main",
-      "relation": "contains",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L147",
+      "source_location": "L150",
       "weight": 1.0
     },
     {
@@ -29575,7 +29983,18 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1501",
+      "source_location": "L1531",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main",
+      "target": "windows_songsgate_app_src_main_main",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L154",
       "weight": 1.0
     },
     {
@@ -29586,7 +30005,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1518",
+      "source_location": "L1548",
       "weight": 1.0
     },
     {
@@ -29597,7 +30016,29 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1535",
+      "source_location": "L1565",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main",
+      "target": "windows_songsgate_app_src_main_with_visible_dialogs",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1571",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main",
+      "target": "windows_songsgate_app_src_main_reveal_dialog",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1593",
       "weight": 1.0
     },
     {
@@ -29608,7 +30049,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1539",
+      "source_location": "L1610",
       "weight": 1.0
     },
     {
@@ -29619,7 +30060,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1543",
+      "source_location": "L1614",
       "weight": 1.0
     },
     {
@@ -29630,7 +30071,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1553",
+      "source_location": "L1624",
       "weight": 1.0
     },
     {
@@ -29641,7 +30082,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1564",
+      "source_location": "L1635",
       "weight": 1.0
     },
     {
@@ -29652,7 +30093,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L232",
+      "source_location": "L240",
       "weight": 1.0
     },
     {
@@ -29679,18 +30120,18 @@
     },
     {
       "source": "windows_songsgate_app_src_main",
-      "target": "windows_songsgate_app_src_main_detail_workers",
+      "target": "windows_songsgate_app_src_main_repo_url",
       "relation": "contains",
       "_origin": "ast",
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L48",
+      "source_location": "L47",
       "weight": 1.0
     },
     {
       "source": "windows_songsgate_app_src_main",
-      "target": "windows_songsgate_app_src_main_paths",
+      "target": "windows_songsgate_app_src_main_detail_workers",
       "relation": "contains",
       "_origin": "ast",
       "confidence": "EXTRACTED",
@@ -29701,13 +30142,24 @@
     },
     {
       "source": "windows_songsgate_app_src_main",
+      "target": "windows_songsgate_app_src_main_paths",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L52",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main",
       "target": "windows_songsgate_app_src_main_state",
       "relation": "contains",
       "_origin": "ast",
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L57",
+      "source_location": "L62",
       "weight": 1.0
     },
     {
@@ -29718,7 +30170,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L83",
+      "source_location": "L90",
       "weight": 1.0
     },
     {
@@ -33518,13 +33970,24 @@
     },
     {
       "source": "windows_songsgate_app_src_main_app",
+      "target": "windows_songsgate_app_src_main_app_delete_ids",
+      "relation": "method",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L1007",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
       "target": "windows_songsgate_app_src_main_app_sync_now",
       "relation": "method",
       "_origin": "ast",
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1021",
+      "source_location": "L1051",
       "weight": 1.0
     },
     {
@@ -33535,7 +33998,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1033",
+      "source_location": "L1063",
       "weight": 1.0
     },
     {
@@ -33546,7 +34009,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1039",
+      "source_location": "L1069",
       "weight": 1.0
     },
     {
@@ -33557,7 +34020,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1077",
+      "source_location": "L1107",
       "weight": 1.0
     },
     {
@@ -33568,7 +34031,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1097",
+      "source_location": "L1127",
       "weight": 1.0
     },
     {
@@ -33579,7 +34042,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1105",
+      "source_location": "L1135",
       "weight": 1.0
     },
     {
@@ -33590,7 +34053,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1124",
+      "source_location": "L1154",
       "weight": 1.0
     },
     {
@@ -33601,7 +34064,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1133",
+      "source_location": "L1163",
       "weight": 1.0
     },
     {
@@ -33612,7 +34075,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1151",
+      "source_location": "L1181",
       "weight": 1.0
     },
     {
@@ -33623,7 +34086,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1164",
+      "source_location": "L1194",
       "weight": 1.0
     },
     {
@@ -33634,7 +34097,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1177",
+      "source_location": "L1207",
       "weight": 1.0
     },
     {
@@ -33645,7 +34108,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1181",
+      "source_location": "L1211",
       "weight": 1.0
     },
     {
@@ -33656,7 +34119,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1250",
+      "source_location": "L1280",
       "weight": 1.0
     },
     {
@@ -33667,7 +34130,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1269",
+      "source_location": "L1299",
       "weight": 1.0
     },
     {
@@ -33678,7 +34141,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1279",
+      "source_location": "L1309",
       "weight": 1.0
     },
     {
@@ -33689,7 +34152,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1287",
+      "source_location": "L1317",
       "weight": 1.0
     },
     {
@@ -33700,7 +34163,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1343",
+      "source_location": "L1373",
       "weight": 1.0
     },
     {
@@ -33711,7 +34174,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L1350",
+      "source_location": "L1380",
       "weight": 1.0
     },
     {
@@ -33722,7 +34185,29 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L297",
+      "source_location": "L317",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "windows_songsgate_app_src_main_app_file_dialog",
+      "relation": "method",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L322",
+      "weight": 1.0
+    },
+    {
+      "source": "windows_songsgate_app_src_main_app",
+      "target": "windows_songsgate_app_src_main_app_confirm",
+      "relation": "method",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "windows/songsgate-app/src/main.rs",
+      "source_location": "L327",
       "weight": 1.0
     },
     {
@@ -33733,7 +34218,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L301",
+      "source_location": "L336",
       "weight": 1.0
     },
     {
@@ -33744,7 +34229,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L308",
+      "source_location": "L343",
       "weight": 1.0
     },
     {
@@ -33755,7 +34240,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L345",
+      "source_location": "L380",
       "weight": 1.0
     },
     {
@@ -33766,7 +34251,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L352",
+      "source_location": "L387",
       "weight": 1.0
     },
     {
@@ -33777,7 +34262,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L369",
+      "source_location": "L404",
       "weight": 1.0
     },
     {
@@ -33788,7 +34273,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L446",
+      "source_location": "L481",
       "weight": 1.0
     },
     {
@@ -33799,7 +34284,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L471",
+      "source_location": "L506",
       "weight": 1.0
     },
     {
@@ -33810,7 +34295,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L480",
+      "source_location": "L515",
       "weight": 1.0
     },
     {
@@ -33821,7 +34306,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L489",
+      "source_location": "L524",
       "weight": 1.0
     },
     {
@@ -33832,7 +34317,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L503",
+      "source_location": "L538",
       "weight": 1.0
     },
     {
@@ -33843,7 +34328,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L516",
+      "source_location": "L551",
       "weight": 1.0
     },
     {
@@ -33854,7 +34339,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L523",
+      "source_location": "L558",
       "weight": 1.0
     },
     {
@@ -33865,7 +34350,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L535",
+      "source_location": "L570",
       "weight": 1.0
     },
     {
@@ -33876,7 +34361,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L556",
+      "source_location": "L591",
       "weight": 1.0
     },
     {
@@ -33887,7 +34372,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L563",
+      "source_location": "L598",
       "weight": 1.0
     },
     {
@@ -33898,7 +34383,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L575",
+      "source_location": "L610",
       "weight": 1.0
     },
     {
@@ -33909,7 +34394,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L584",
+      "source_location": "L619",
       "weight": 1.0
     },
     {
@@ -33920,7 +34405,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L593",
+      "source_location": "L628",
       "weight": 1.0
     },
     {
@@ -33931,7 +34416,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L604",
+      "source_location": "L639",
       "weight": 1.0
     },
     {
@@ -33942,7 +34427,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L624",
+      "source_location": "L659",
       "weight": 1.0
     },
     {
@@ -33953,7 +34438,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L635",
+      "source_location": "L670",
       "weight": 1.0
     },
     {
@@ -33964,7 +34449,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L662",
+      "source_location": "L697",
       "weight": 1.0
     },
     {
@@ -33975,7 +34460,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L687",
+      "source_location": "L722",
       "weight": 1.0
     },
     {
@@ -33986,7 +34471,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L695",
+      "source_location": "L730",
       "weight": 1.0
     },
     {
@@ -33997,7 +34482,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L702",
+      "source_location": "L737",
       "weight": 1.0
     },
     {
@@ -34008,7 +34493,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L712",
+      "source_location": "L747",
       "weight": 1.0
     },
     {
@@ -34019,7 +34504,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L721",
+      "source_location": "L756",
       "weight": 1.0
     },
     {
@@ -34030,7 +34515,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L787",
+      "source_location": "L822",
       "weight": 1.0
     },
     {
@@ -34041,7 +34526,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L802",
+      "source_location": "L837",
       "weight": 1.0
     },
     {
@@ -34052,7 +34537,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L815",
+      "source_location": "L850",
       "weight": 1.0
     },
     {
@@ -34063,7 +34548,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L831",
+      "source_location": "L865",
       "weight": 1.0
     },
     {
@@ -34074,7 +34559,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L856",
+      "source_location": "L890",
       "weight": 1.0
     },
     {
@@ -34085,7 +34570,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L887",
+      "source_location": "L921",
       "weight": 1.0
     },
     {
@@ -34096,7 +34581,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L913",
+      "source_location": "L947",
       "weight": 1.0
     },
     {
@@ -34107,7 +34592,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L943",
+      "source_location": "L977",
       "weight": 1.0
     },
     {
@@ -34118,7 +34603,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L956",
+      "source_location": "L990",
       "weight": 1.0
     },
     {
@@ -35009,7 +35494,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "README.md",
-      "source_location": "L93",
+      "source_location": "L95",
       "weight": 1.0
     },
     {
@@ -35357,7 +35842,7 @@
       "confidence_score": 0.85,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L116",
+      "source_location": "L123",
       "weight": 1.0
     },
     {
@@ -35369,7 +35854,7 @@
       "confidence_score": 0.85,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L589",
+      "source_location": "L624",
       "weight": 1.0
     },
     {
@@ -35381,7 +35866,7 @@
       "confidence_score": 0.85,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L779",
+      "source_location": "L814",
       "weight": 1.0
     },
     {
@@ -35393,7 +35878,7 @@
       "confidence_score": 0.85,
       "context": "call",
       "source_file": "windows/songsgate-app/src/main.rs",
-      "source_location": "L303",
+      "source_location": "L338",
       "weight": 1.0
     },
     {
@@ -35446,5 +35931,5 @@
     }
   ],
   "hyperedges": [],
-  "built_at_commit": "a79b89cfc529fa176825b28a9bf06214c18e30c8"
+  "built_at_commit": "e5ee75223d7ead1abf48d3320a628be4afa945f4"
 }

@@ -267,6 +267,11 @@ export component AppWindow inherits Window {
     in property <bool> yt-searching;
     in property <[ResultItem]> results;
     in property <bool> picker-open;
+    // A yes/no question drawn inside the window (a native message box can open hidden or behind it).
+    in property <bool> confirm-open;
+    in property <string> confirm-title;
+    in property <string> confirm-text;
+    in property <string> confirm-action: "Delete";
     in property <bool> picker-loading;
     in property <string> picker-title;
     in property <string> picker-note;
@@ -280,6 +285,7 @@ export component AppWindow inherits Window {
     in property <[PeerItem]> peers;
     in property <string> library-path;
     in-out property <string> device-name;
+    in property <string> app-version;
 
     callback play-index(int);
     callback play-all();
@@ -310,6 +316,7 @@ export component AppWindow inherits Window {
     callback delete-rows(int);
     callback move-in-playlist(int, int);
     callback sync-now();
+    callback confirm-answer(bool);
     callback show-in-folder(string);
     callback import-files();
     callback rescan();
@@ -321,6 +328,7 @@ export component AppWindow inherits Window {
     callback choose-library-folder();
     callback open-library-folder();
     callback save-device-name(string);
+    callback open-repo();
     callback unpair(string);
 
     HorizontalLayout {
@@ -910,6 +918,42 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
+                    Card {
+                        heading: "About";
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "Version";
+                                width: 110px;
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: "Songs;Gate " + root.app-version;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "Source code";
+                                width: 110px;
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: "github.com/Shadow-Hussein/songs-gate";
+                                color: Theme.accent;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.open-repo(); }
+                                }
+                            }
+                        }
+                    }
                     AboutSlint {
                         max-height: 120px;
                     }
@@ -1057,6 +1101,72 @@ export component AppWindow inherits Window {
                             value <=> root.volume;
                             changed(v) => { root.set-volume(v); }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // Confirmation, over everything else.
+    if root.confirm-open: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #000000a0;
+        FocusScope {
+            width: 0px;
+            height: 0px;
+            init => { self.focus(); }
+            key-pressed(e) => {
+                if e.text == Key.Escape {
+                    root.confirm-answer(false);
+                    return accept;
+                }
+                if e.text == Key.Return {
+                    root.confirm-answer(true);
+                    return accept;
+                }
+                reject
+            }
+        }
+        TouchArea {
+            clicked => { root.confirm-answer(false); }
+        }
+        Rectangle {
+            width: min(440px, root.width - 80px);
+            height: confirm-box.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Theme.card;
+            border-radius: 12px;
+            // Keeps clicks inside the dialog from closing it.
+            TouchArea { }
+            confirm-box := VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+                Text {
+                    text: root.confirm-title;
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: Theme.text;
+                }
+                Text {
+                    text: root.confirm-text;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button {
+                        text: "Cancel";
+                        clicked => { root.confirm-answer(false); }
+                    }
+                    Button {
+                        text: root.confirm-action;
+                        primary: true;
+                        clicked => { root.confirm-answer(true); }
                     }
                 }
             }

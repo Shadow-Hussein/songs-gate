@@ -44,6 +44,8 @@ fn post(f: impl FnOnce(&Rc<App>) + Send + 'static) {
     let _ = slint::invoke_from_event_loop(move || with_app(f));
 }
 
+const REPO_URL: &str = "https://github.com/Shadow-Hussein/songs-gate";
+
 /// yt-dlp processes that look up search results' channels and views at the same time.
 const DETAIL_WORKERS: usize = 4;
 
@@ -52,6 +54,9 @@ struct Paths {
     downloads: PathBuf,
     thumbs: PathBuf,
 }
+
+/// Runs when the user confirms a question.
+type OnYes = Box<dyn FnOnce(&App)>;
 
 #[derive(Default)]
 struct State {
@@ -78,6 +83,8 @@ struct State {
     picker_gen: u64,
     /// The link whose file types are offered, and what yt-dlp said about it.
     pending: Option<(String, Probe)>,
+    /// What to do if the user confirms the question on screen.
+    confirm: Option<OnYes>,
 }
 
 struct App {
@@ -210,6 +217,7 @@ fn main() -> anyhow::Result<()> {
     app.start_hub();
     app.refresh_all();
     ui.set_device_name(app.db.lock().unwrap().device_name()?.into());
+    ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     app.rescan(false);
     app.load_ytdlp_version();
 
@@ -262,6 +270,15 @@ fn wire(ui: &AppWindow) {
     ui.on_delete_rows(|i| with_app(|a| a.delete_rows(i)));
     ui.on_move_in_playlist(|i, j| with_app(|a| a.move_in_playlist(i as usize, j as usize)));
     ui.on_sync_now(|| with_app(|a| a.sync_now()));
+    ui.on_confirm_answer(|yes| {
+        with_app(|a| {
+            let then = a.state.borrow_mut().confirm.take();
+            a.ui().set_confirm_open(false);
+            if let (true, Some(then)) = (yes, then) {
+                then(a);
+            }
+        })
+    });
     ui.on_show_in_folder(|id| with_app(|a| a.show_in_folder(&id)));
     ui.on_import_files(|| with_app(|a| a.import_files()));
     ui.on_rescan(|| with_app(|a| a.rescan(true)));
@@ -285,6 +302,9 @@ fn wire(ui: &AppWindow) {
         })
     });
     ui.on_save_device_name(|n| with_app(|a| a.save_device_name(&n)));
+    ui.on_open_repo(|| {
+        let _ = std::process::Command::new("explorer").arg(REPO_URL).spawn();
+    });
     ui.on_unpair(|id| {
         with_app(|a| {
             let _ = a.db.lock().unwrap().remove_peer(&id);
@@ -296,6 +316,21 @@ fn wire(ui: &AppWindow) {
 impl App {
     fn ui(&self) -> AppWindow {
         self.ui.upgrade().expect("window alive")
+    }
+
+    /// A file dialog owned by the main window, so it stays in front of it.
+    fn file_dialog(&self) -> rfd::FileDialog {
+        rfd::FileDialog::new().set_parent(&self.ui().window().window_handle())
+    }
+
+    /// Asks a yes/no question inside the window and runs `then` on yes.
+    fn confirm(&self, title: &str, text: String, action: &str, then: impl FnOnce(&App) + 'static) {
+        self.state.borrow_mut().confirm = Some(Box::new(then));
+        let ui = self.ui();
+        ui.set_confirm_title(title.into());
+        ui.set_confirm_text(text.into());
+        ui.set_confirm_action(action.into());
+        ui.set_confirm_open(true);
     }
 
     fn toast(&self, msg: impl Into<String>) {
@@ -814,18 +849,17 @@ impl App {
 
     fn delete_playlist(&self, id: &str) {
         let name = self.db.lock().unwrap().playlist(id).ok().flatten().map(|p| p.name).unwrap_or_default();
-        let yes = rfd::MessageDialog::new()
-            .set_title("Delete playlist")
-            .set_description(format!("Delete the playlist \"{name}\"? The songs stay in your library. This also deletes it on your phone."))
-            .set_buttons(rfd::MessageButtons::YesNo)
-            .show()
-            == rfd::MessageDialogResult::Yes;
-        if !yes {
-            return;
-        }
-        let _ = self.db.lock().unwrap().delete_playlist(id);
-        self.refresh_playlists();
-        self.show_library();
+        let id = id.to_string();
+        self.confirm(
+            "Delete playlist",
+            format!("Delete the playlist \"{name}\"? The songs stay in your library. This also deletes it on your phone."),
+            "Delete",
+            move |a| {
+                let _ = a.db.lock().unwrap().delete_playlist(&id);
+                a.refresh_playlists();
+                a.show_library();
+            },
+        );
     }
 
     fn add_rows_to_playlist(&self, row: i32, playlist: &str) {
@@ -966,15 +1000,11 @@ impl App {
                 songs(many.len())
             ),
         };
-        let yes = rfd::MessageDialog::new()
-            .set_title(if ids.len() == 1 { "Delete song" } else { "Delete songs" })
-            .set_description(question)
-            .set_buttons(rfd::MessageButtons::YesNo)
-            .show()
-            == rfd::MessageDialogResult::Yes;
-        if !yes {
-            return;
-        }
+        let title = if ids.len() == 1 { "Delete song" } else { "Delete songs" };
+        self.confirm(title, question, "Delete", move |a| a.delete_ids(ids));
+    }
+
+    fn delete_ids(&self, ids: Vec<String>) {
         let playing = self.state.borrow().now.clone();
         if playing.as_ref().is_some_and(|id| ids.contains(id)) {
             self.player.send(Cmd::Stop);
@@ -1037,11 +1067,11 @@ impl App {
     }
 
     fn import_files(&self) {
-        let Some(files) = rfd::FileDialog::new()
+        let files = self
+            .file_dialog()
             .set_title("Import songs or videos")
-            .add_filter("Audio and video", MEDIA_EXTENSIONS)
-            .pick_files()
-        else {
+            .add_filter("Audio and video", MEDIA_EXTENSIONS);
+        let Some(files) = with_visible_dialogs(|| files.pick_files()) else {
             return;
         };
         let db = self.db.clone();
@@ -1095,7 +1125,7 @@ impl App {
     }
 
     fn choose_library_folder(&self) {
-        let Some(dir) = rfd::FileDialog::new().set_title("Choose the library folder").pick_folder() else { return };
+        let Some(dir) = with_visible_dialogs(|| self.file_dialog().set_title("Choose the library folder").pick_folder()) else { return };
         let _ = self.db.lock().unwrap().set_meta("library_root", &dir.to_string_lossy());
         *self.root.write().unwrap() = dir;
         self.refresh_all();
@@ -1534,6 +1564,47 @@ fn existing_download(db: &Db, video_id: &str, ext: Option<&str>) -> Option<Strin
 /// A video id made safe for a file name.
 fn file_key(id: &str) -> String {
     id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
+}
+
+/// Runs a native dialog and meanwhile makes sure Windows shows it. Started from some
+/// launchers, the app's dialogs came up hidden, leaving it waiting on a window nobody could see.
+fn with_visible_dialogs<T>(f: impl FnOnce() -> T) -> T {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows::Win32::Foundation::LPARAM;
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::EnumThreadWindows;
+
+    let thread = unsafe { GetCurrentThreadId() };
+    let done = Arc::new(AtomicBool::new(false));
+    let watching = done.clone();
+    std::thread::spawn(move || {
+        while !watching.load(Ordering::Relaxed) {
+            unsafe {
+                let _ = EnumThreadWindows(thread, Some(reveal_dialog), LPARAM(0));
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+    });
+    let out = f();
+    done.store(true, Ordering::Relaxed);
+    out
+}
+
+unsafe extern "system" fn reveal_dialog(
+    hwnd: windows::Win32::Foundation::HWND,
+    _: windows::Win32::Foundation::LPARAM,
+) -> windows::core::BOOL {
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, IsWindowVisible, SW_SHOW, SetForegroundWindow, ShowWindow};
+    let mut class = [0u16; 16];
+    let n = unsafe { GetClassNameW(hwnd, &mut class) };
+    // "#32770" is the class of standard dialogs, the file picker included.
+    if String::from_utf16_lossy(&class[..n.max(0) as usize]) == "#32770" && !unsafe { IsWindowVisible(hwnd) }.as_bool() {
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_SHOW);
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
+    true.into()
 }
 
 fn songs(n: usize) -> String {

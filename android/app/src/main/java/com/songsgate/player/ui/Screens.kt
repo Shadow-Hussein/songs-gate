@@ -642,6 +642,7 @@ private fun SyncScreen(app: SongsGateApp) {
         }
         LibraryFolderCard(app)
         DeviceNameCard(app)
+        AboutCard()
     }
     if (unpairing) {
         ConfirmDialog(
@@ -725,6 +726,29 @@ private fun DeviceNameCard(app: SongsGateApp) {
         }
     }
 }
+
+@Composable
+private fun AboutCard() {
+    val ctx = LocalContext.current
+    val version = remember {
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
+    }
+    Card(Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("About", style = MaterialTheme.typography.titleMedium)
+            Text("Songs;Gate $version")
+            TextButton(
+                onClick = {
+                    val view = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(REPO_URL))
+                    runCatching { ctx.startActivity(view) }
+                },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            ) { Text("github.com/Shadow-Hussein/songs-gate") }
+        }
+    }
+}
+
+private const val REPO_URL = "https://github.com/Shadow-Hussein/songs-gate"
 
 // ---------- player ----------
 
