@@ -23,3 +23,6 @@ Thumbs.db
 
 # Android release signing key (kept out of git; CI gets it from repository secrets)
 android/signing/
+
+# graphify: generated knowledge graph (rebuild with `graphify update .`)
+graphify-out/
