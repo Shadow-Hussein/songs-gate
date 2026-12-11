@@ -1,0 +1,800 @@
+import { Button, LineEdit, ListView, Slider, ProgressIndicator, ScrollView, AboutSlint, Palette } from "std-widgets.slint";
+
+export struct TrackItem {
+    id: string,
+    title: string,
+    artist: string,
+    album: string,
+    duration: string,
+    missing: bool,
+    playing: bool,
+}
+
+export struct PlaylistItem {
+    id: string,
+    name: string,
+    count: int,
+}
+
+export struct DownloadItem {
+    title: string,
+    status: string,
+    progress: float,
+}
+
+export struct PeerItem {
+    id: string,
+    name: string,
+    last-sync: string,
+}
+
+global Theme {
+    out property <color> bg: #111317;
+    out property <color> panel: #171a1f;
+    out property <color> card: #1e2229;
+    out property <color> line: #2a2f37;
+    out property <color> text: #eceef1;
+    out property <color> muted: #969ca6;
+    // Follows the Windows accent color, like the standard buttons and sliders.
+    out property <color> accent: Palette.accent-background;
+    out property <color> on-accent: Palette.accent-foreground;
+    out property <color> danger: #ff7b7b;
+    out property <string> icons: "Segoe MDL2 Assets";
+}
+
+component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <length> icon-size: 16px;
+    in property <bool> active;
+    in property <bool> filled;
+    in property <string> label;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    width: 36px;
+    height: 36px;
+    border-radius: self.width / 2;
+    background: root.filled ? (ta.pressed ? Theme.accent.darker(20%) : Theme.accent)
+        : (ta.pressed ? #ffffff30 : ta.has-hover ? #ffffff18 : transparent);
+    Text {
+        text: root.icon;
+        font-family: Theme.icons;
+        font-size: root.icon-size;
+        color: root.filled ? Theme.on-accent : root.active ? Theme.accent : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component NavItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <string> trailing;
+    in property <bool> selected;
+    callback clicked;
+    height: 36px;
+    border-radius: 6px;
+    background: root.selected ? #ffffff1a : ta.has-hover ? #ffffff0d : transparent;
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        Text {
+            width: 16px;
+            text: root.icon;
+            font-family: Theme.icons;
+            vertical-alignment: center;
+            color: root.selected ? Theme.accent : Theme.muted;
+        }
+        Text {
+            text: root.label;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+            color: Theme.text;
+        }
+        Text {
+            text: root.trailing;
+            vertical-alignment: center;
+            font-size: 12px;
+            color: Theme.muted;
+        }
+    }
+}
+
+component Card inherits Rectangle {
+    in property <string> heading;
+    background: Theme.card;
+    border-radius: 10px;
+    VerticalLayout {
+        padding: 18px;
+        spacing: 12px;
+        Text {
+            text: root.heading;
+            font-size: 16px;
+            font-weight: 600;
+            color: Theme.text;
+        }
+        @children
+    }
+}
+
+component TrackRow inherits Rectangle {
+    in property <TrackItem> item;
+    in property <int> index;
+    in property <bool> selected;
+    callback play();
+    callback select();
+    height: 48px;
+    border-radius: 6px;
+    background: root.selected ? #ffffff16 : ta.has-hover ? #ffffff0a : transparent;
+    ta := TouchArea {
+        clicked => { root.select(); }
+        double-clicked => { root.play(); }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 14px;
+        Text {
+            width: 28px;
+            text: root.item.playing ? "\u{E767}" : "\{root.index + 1}";
+            font-family: root.item.playing ? Theme.icons : "Segoe UI";
+            color: root.item.playing ? Theme.accent : Theme.muted;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+        VerticalLayout {
+            horizontal-stretch: 3;
+            alignment: center;
+            Text {
+                text: root.item.title;
+                overflow: elide;
+                color: root.item.playing ? Theme.accent : root.item.missing ? Theme.muted : Theme.text;
+            }
+            Text {
+                text: root.item.artist;
+                overflow: elide;
+                font-size: 12px;
+                color: Theme.muted;
+            }
+        }
+        Text {
+            horizontal-stretch: 2;
+            text: root.item.album;
+            overflow: elide;
+            vertical-alignment: center;
+            color: Theme.muted;
+        }
+        Text {
+            width: 120px;
+            text: root.item.missing ? "waiting for sync" : root.item.duration;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            color: Theme.muted;
+            font-size: root.item.missing ? 11px : 13px;
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Songs;Gate";
+    icon: @image-url("../assets/icon.png");
+    preferred-width: 1120px;
+    preferred-height: 720px;
+    min-width: 820px;
+    min-height: 520px;
+    background: Theme.bg;
+    default-font-family: "Segoe UI";
+
+    // 0 = library, 1 = playlist, 2 = YouTube, 3 = sync & settings
+    in-out property <int> page: 0;
+    in property <[TrackItem]> tracks;
+    in property <[PlaylistItem]> playlists;
+    in-out property <string> current-playlist-id;
+    in-out property <string> current-playlist-name;
+    in-out property <string> search;
+    in-out property <int> selected-index: -1;
+    in property <string> toast;
+
+    in property <string> np-title: "Nothing playing";
+    in property <string> np-artist;
+    in property <image> np-cover;
+    in property <bool> np-has-cover;
+    in property <bool> is-playing;
+    in-out property <float> position;
+    in-out property <bool> scrubbing;
+    in property <string> pos-text: "0:00";
+    in property <string> dur-text: "0:00";
+    in-out property <float> volume: 0.8;
+    in property <bool> shuffle;
+    in property <int> repeat-mode;
+
+    in-out property <string> yt-url;
+    in property <string> yt-status;
+    in property <[DownloadItem]> downloads;
+    in property <string> ytdlp-version;
+
+    in property <string> pair-code;
+    in property <int> pair-seconds;
+    in property <string> hub-status;
+    in property <[PeerItem]> peers;
+    in property <string> library-path;
+    in-out property <string> device-name;
+
+    callback play-index(int);
+    callback play-all();
+    callback toggle-play();
+    callback next();
+    callback prev();
+    callback seek(float);
+    callback set-volume(float);
+    callback toggle-shuffle();
+    callback cycle-repeat();
+    callback search-changed(string);
+    callback show-library();
+    callback show-playlist(string);
+    callback show-sync();
+    callback new-playlist(string);
+    callback rename-playlist(string, string);
+    callback delete-playlist(string);
+    callback add-to-playlist(string, string);
+    callback remove-from-playlist(int);
+    callback move-in-playlist(int, int);
+    callback delete-track(string);
+    callback show-in-folder(string);
+    callback import-files();
+    callback rescan();
+    callback yt-fetch(string);
+    callback update-ytdlp();
+    callback choose-library-folder();
+    callback open-library-folder();
+    callback save-device-name(string);
+    callback unpair(string);
+
+    HorizontalLayout {
+        // ---------- sidebar ----------
+        Rectangle {
+            width: 236px;
+            background: Theme.panel;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 4px;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-top: 10px;
+                    padding-bottom: 18px;
+                    spacing: 10px;
+                    Image {
+                        source: @image-url("../assets/icon.png");
+                        width: 26px;
+                        height: 26px;
+                    }
+                    Text {
+                        text: "Songs;Gate";
+                        font-size: 20px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                }
+                NavItem {
+                    icon: "\u{E8F1}";
+                    label: "Library";
+                    selected: root.page == 0;
+                    clicked => { root.show-library(); }
+                }
+                NavItem {
+                    icon: "\u{E896}";
+                    label: "YouTube";
+                    selected: root.page == 2;
+                    clicked => { root.page = 2; }
+                }
+                NavItem {
+                    icon: "\u{E895}";
+                    label: "Sync & settings";
+                    selected: root.page == 3;
+                    clicked => { root.show-sync(); }
+                }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-bottom: 4px;
+                    Text {
+                        text: "PLAYLISTS";
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: Theme.muted;
+                        height: 32px;
+                        vertical-alignment: bottom;
+                    }
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for p in root.playlists: NavItem {
+                        icon: "\u{E8FD}";
+                        label: p.name;
+                        trailing: "\{p.count}";
+                        selected: root.page == 1 && root.current-playlist-id == p.id;
+                        clicked => { root.show-playlist(p.id); }
+                    }
+                }
+                LineEdit {
+                    placeholder-text: "+ New playlist";
+                    accepted(t) => {
+                        root.new-playlist(t);
+                        self.text = "";
+                    }
+                }
+            }
+        }
+
+        // ---------- main ----------
+        VerticalLayout {
+            horizontal-stretch: 1;
+
+            // library and playlist pages
+            if root.page <= 1: VerticalLayout {
+                vertical-stretch: 1;
+                HorizontalLayout {
+                    padding: 24px;
+                    padding-bottom: 12px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        if root.page == 0: Text {
+                            text: "Library";
+                            font-size: 26px;
+                            font-weight: 700;
+                            color: Theme.text;
+                        }
+                        if root.page == 1: LineEdit {
+                            text <=> root.current-playlist-name;
+                            font-size: 18px;
+                            accepted(t) => { root.rename-playlist(root.current-playlist-id, t); }
+                        }
+                        Text {
+                            text: root.tracks.length == 1 ? "1 song" : "\{root.tracks.length} songs";
+                            color: Theme.muted;
+                        }
+                    }
+                    LineEdit {
+                        width: 220px;
+                        placeholder-text: "Search";
+                        text <=> root.search;
+                        edited(t) => { root.search-changed(t); }
+                    }
+                    Button {
+                        text: "Play all";
+                        primary: true;
+                        clicked => { root.play-all(); }
+                    }
+                    if root.page == 0: Button {
+                        text: "Import…";
+                        clicked => { root.import-files(); }
+                    }
+                    if root.page == 0: Button {
+                        text: "Rescan";
+                        clicked => { root.rescan(); }
+                    }
+                    if root.page == 1: Button {
+                        text: "Delete playlist";
+                        clicked => { root.delete-playlist(root.current-playlist-id); }
+                    }
+                }
+                if root.tracks.length == 0: Text {
+                    vertical-stretch: 1;
+                    text: root.page == 0
+                        ? "No songs yet. Import files, drop them into the library folder, download from YouTube, or sync with your phone."
+                        : "This playlist is empty. Right-click a song in the library to add it here.";
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                if root.tracks.length > 0: ListView {
+                    vertical-stretch: 1;
+                    for t[i] in root.tracks: ContextMenuArea {
+                        height: 48px;
+                        Menu {
+                            MenuItem {
+                                title: "Play";
+                                activated => { root.play-index(i); }
+                            }
+                            Menu {
+                                title: "Add to playlist";
+                                for p in root.playlists: MenuItem {
+                                    title: p.name;
+                                    activated => { root.add-to-playlist(t.id, p.id); }
+                                }
+                            }
+                            MenuItem {
+                                title: "Remove from this playlist";
+                                enabled: root.page == 1;
+                                activated => { root.remove-from-playlist(i); }
+                            }
+                            MenuItem {
+                                title: "Move up";
+                                enabled: root.page == 1 && i > 0;
+                                activated => { root.move-in-playlist(i, i - 1); }
+                            }
+                            MenuItem {
+                                title: "Move down";
+                                enabled: root.page == 1 && i < root.tracks.length - 1;
+                                activated => { root.move-in-playlist(i, i + 1); }
+                            }
+                            MenuItem {
+                                title: "Show in folder";
+                                enabled: !t.missing;
+                                activated => { root.show-in-folder(t.id); }
+                            }
+                            MenuItem {
+                                title: "Delete from library (all devices)";
+                                activated => { root.delete-track(t.id); }
+                            }
+                        }
+                        TrackRow {
+                            x: 12px;
+                            width: parent.width - 24px;
+                            item: t;
+                            index: i;
+                            selected: root.selected-index == i;
+                            select => { root.selected-index = i; }
+                            play => { root.play-index(i); }
+                        }
+                    }
+                }
+            }
+
+            // YouTube page
+            if root.page == 2: VerticalLayout {
+                vertical-stretch: 1;
+                padding: 24px;
+                spacing: 14px;
+                Text {
+                    text: "Download from YouTube";
+                    font-size: 26px;
+                    font-weight: 700;
+                    color: Theme.text;
+                }
+                Text {
+                    text: "Paste a video or playlist link. Only the audio is saved, and a playlist link also creates a playlist. The songs sync to your phone like any other.";
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        placeholder-text: "https://www.youtube.com/watch?v=…  or  …/playlist?list=…";
+                        text <=> root.yt-url;
+                        accepted(t) => { root.yt-fetch(t); }
+                    }
+                    Button {
+                        text: "Download";
+                        primary: true;
+                        clicked => { root.yt-fetch(root.yt-url); }
+                    }
+                }
+                Text {
+                    text: root.yt-status;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for d in root.downloads: Rectangle {
+                        height: 54px;
+                        HorizontalLayout {
+                            padding: 8px;
+                            spacing: 14px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                Text {
+                                    text: d.title;
+                                    overflow: elide;
+                                    color: Theme.text;
+                                }
+                                Text {
+                                    text: d.status;
+                                    font-size: 12px;
+                                    overflow: elide;
+                                    color: Theme.muted;
+                                }
+                            }
+                            ProgressIndicator {
+                                width: 160px;
+                                height: 6px;
+                                y: (parent.height - self.height) / 2;
+                                progress: d.progress;
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: root.ytdlp-version == "" ? "yt-dlp is downloaded the first time you use this page." : "yt-dlp \{root.ytdlp-version}";
+                        color: Theme.muted;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: "Update yt-dlp";
+                        clicked => { root.update-ytdlp(); }
+                    }
+                }
+            }
+
+            // Sync & settings page
+            if root.page == 3: ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding: 24px;
+                    spacing: 16px;
+                    alignment: start;
+                    Text {
+                        text: "Sync & settings";
+                        font-size: 26px;
+                        font-weight: 700;
+                        color: Theme.text;
+                    }
+                    Card {
+                        heading: "Pair your phone";
+                        Text {
+                            text: "On your phone, open Songs;Gate, go to Sync, tap Pair and enter this code. Both devices must be on the same Wi-Fi. After that, songs and playlists stay the same on both.";
+                            color: Theme.muted;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Text {
+                                text: root.pair-code;
+                                font-size: 40px;
+                                font-weight: 700;
+                                letter-spacing: 8px;
+                                color: Theme.accent;
+                            }
+                            Text {
+                                text: "changes in \{root.pair-seconds}s";
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Text {
+                            text: root.hub-status;
+                            color: Theme.muted;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Card {
+                        heading: "Paired devices";
+                        if root.peers.length == 0: Text {
+                            text: "No phone paired yet.";
+                            color: Theme.muted;
+                        }
+                        for p in root.peers: HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                text: p.name;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            Text {
+                                text: p.last-sync;
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+                            Button {
+                                text: "Unpair";
+                                clicked => { root.unpair(p.id); }
+                            }
+                        }
+                    }
+                    Card {
+                        heading: "This computer";
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "Name";
+                                width: 110px;
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                text <=> root.device-name;
+                                accepted(t) => { root.save-device-name(t); }
+                            }
+                            Button {
+                                text: "Save";
+                                clicked => { root.save-device-name(root.device-name); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "Library folder";
+                                width: 110px;
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.library-path;
+                                color: Theme.text;
+                                overflow: elide;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            Button {
+                                text: "Change…";
+                                clicked => { root.choose-library-folder(); }
+                            }
+                            Button {
+                                text: "Open";
+                                clicked => { root.open-library-folder(); }
+                            }
+                        }
+                    }
+                    AboutSlint {
+                        max-height: 120px;
+                    }
+                }
+            }
+
+            if root.toast != "": Rectangle {
+                height: 30px;
+                background: Theme.card;
+                Text {
+                    text: root.toast;
+                    color: Theme.text;
+                    overflow: elide;
+                    font-size: 12px;
+                }
+            }
+
+            // ---------- player bar ----------
+            Rectangle {
+                height: 92px;
+                background: Theme.panel;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 18px;
+                    HorizontalLayout {
+                        width: 290px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 64px;
+                            height: 64px;
+                            border-radius: 6px;
+                            background: Theme.card;
+                            clip: true;
+                            if root.np-has-cover: Image {
+                                source: root.np-cover;
+                                width: parent.width;
+                                height: parent.height;
+                                image-fit: cover;
+                            }
+                            if !root.np-has-cover: Text {
+                                text: "\u{EC4F}";
+                                font-family: Theme.icons;
+                                font-size: 24px;
+                                color: Theme.muted;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: root.np-title;
+                                font-weight: 600;
+                                overflow: elide;
+                                color: Theme.text;
+                            }
+                            Text {
+                                text: root.np-artist;
+                                font-size: 12px;
+                                overflow: elide;
+                                color: Theme.muted;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 10px;
+                            IconButton {
+                                icon: "\u{E8B1}";
+                                label: "Shuffle";
+                                active: root.shuffle;
+                                clicked => { root.toggle-shuffle(); }
+                            }
+                            IconButton {
+                                icon: "\u{E892}";
+                                label: "Previous";
+                                clicked => { root.prev(); }
+                            }
+                            IconButton {
+                                icon: root.is-playing ? "\u{E769}" : "\u{E768}";
+                                filled: true;
+                                label: root.is-playing ? "Pause" : "Play";
+                                width: 42px;
+                                height: 42px;
+                                icon-size: 18px;
+                                clicked => { root.toggle-play(); }
+                            }
+                            IconButton {
+                                icon: "\u{E893}";
+                                label: "Next";
+                                clicked => { root.next(); }
+                            }
+                            IconButton {
+                                icon: root.repeat-mode == 2 ? "\u{E8ED}" : "\u{E8EE}";
+                                active: root.repeat-mode > 0;
+                                label: "Repeat";
+                                clicked => { root.cycle-repeat(); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: root.pos-text;
+                                width: 44px;
+                                font-size: 12px;
+                                color: Theme.muted;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                            }
+                            Slider {
+                                minimum: 0;
+                                maximum: 1;
+                                value <=> root.position;
+                                changed => { root.scrubbing = true; }
+                                released(v) => {
+                                    root.scrubbing = false;
+                                    root.seek(v);
+                                }
+                            }
+                            Text {
+                                text: root.dur-text;
+                                width: 44px;
+                                font-size: 12px;
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        width: 190px;
+                        spacing: 8px;
+                        alignment: end;
+                        Text {
+                            text: "\u{E767}";
+                            font-family: Theme.icons;
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                        }
+                        Slider {
+                            width: 140px;
+                            minimum: 0;
+                            maximum: 1;
+                            value <=> root.volume;
+                            changed(v) => { root.set-volume(v); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

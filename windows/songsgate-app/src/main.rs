@@ -1,0 +1,1058 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod player;
+mod queue;
+mod ytdlp;
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::Duration;
+
+use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
+use songsgate_core::db::Db;
+use songsgate_core::library::{self, ImportMode, ImportOutcome, MEDIA_EXTENSIONS};
+use songsgate_core::mdns::{self, ServiceDaemon};
+use songsgate_core::model::TrackRow;
+use songsgate_core::server::{self, Hub};
+use songsgate_core::{DEFAULT_PORT, now_ms};
+
+use crate::player::{Cmd, Load, Player};
+use crate::queue::{Queue, Repeat};
+use crate::ytdlp::YtDlp;
+
+slint::include_modules!();
+
+thread_local! {
+    static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` with the app, on the UI thread.
+fn with_app(f: impl FnOnce(&Rc<App>)) {
+    let app = APP.with(|a| a.borrow().clone());
+    if let Some(app) = app {
+        f(&app);
+    }
+}
+
+/// Schedules `f` on the UI thread from any thread.
+fn post(f: impl FnOnce(&Rc<App>) + Send + 'static) {
+    let _ = slint::invoke_from_event_loop(move || with_app(f));
+}
+
+struct Paths {
+    covers: PathBuf,
+    downloads: PathBuf,
+}
+
+#[derive(Default)]
+struct State {
+    /// Track ids of the rows on screen, in order.
+    view_ids: Vec<String>,
+    /// For a playlist page: each row's position in the playlist.
+    view_pl_index: Vec<usize>,
+    queue: Queue,
+    now: Option<String>,
+    seen: (u64, u64, u64, u64),
+    duration_ms: i64,
+    position_ms: i64,
+    toast_until: i64,
+    hub_status: String,
+    last_code: String,
+}
+
+struct App {
+    ui: slint::Weak<AppWindow>,
+    db: Arc<Mutex<Db>>,
+    root: Arc<RwLock<PathBuf>>,
+    hub: Arc<Hub>,
+    player: Player,
+    rt: tokio::runtime::Runtime,
+    yt: YtDlp,
+    yt_lock: Arc<tokio::sync::Mutex<()>>,
+    paths: Paths,
+    tracks: Rc<VecModel<TrackItem>>,
+    downloads: Rc<VecModel<DownloadItem>>,
+    mdns: RefCell<Option<ServiceDaemon>>,
+    state: RefCell<State>,
+}
+
+fn default_root() -> PathBuf {
+    dirs::audio_dir()
+        .or_else(|| dirs::home_dir().map(|h| h.join("Music")))
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("SongsGate")
+}
+
+fn fmt_ms(ms: i64) -> String {
+    let s = (ms.max(0) / 1000) as u64;
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
+}
+
+fn ago(ms: i64) -> String {
+    if ms <= 0 {
+        return "never synced".into();
+    }
+    let m = (now_ms() - ms).max(0) / 60_000;
+    match m {
+        0 => "synced just now".into(),
+        1..=59 => format!("synced {m} min ago"),
+        60..=1439 => format!("synced {} h ago", m / 60),
+        _ => format!("synced {} days ago", m / 1440),
+    }
+}
+
+fn local_ip() -> Option<std::net::IpAddr> {
+    // Connecting a UDP socket sends nothing; it only picks the outgoing interface.
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("8.8.8.8:80").ok()?;
+    Some(s.local_addr().ok()?.ip())
+}
+
+/// `SONGSGATE_HOME` keeps all data (database and library) in one folder, for testing.
+fn test_home() -> Option<PathBuf> {
+    std::env::var_os("SONGSGATE_HOME").map(PathBuf::from)
+}
+
+/// `SONGSGATE_BIND=127.0.0.1` serves only this PC (an Android emulator reaches it as 10.0.2.2).
+fn bind_addr() -> String {
+    std::env::var("SONGSGATE_BIND").unwrap_or_else(|_| "0.0.0.0".into())
+}
+
+fn main() -> anyhow::Result<()> {
+    let data = match test_home() {
+        Some(h) => h.join("data"),
+        None => dirs::data_local_dir().unwrap_or_else(|| PathBuf::from(".")).join("SongsGate"),
+    };
+    let paths = Paths { covers: data.join("covers"), downloads: data.join("downloads") };
+    std::fs::create_dir_all(&paths.covers)?;
+
+    let db = Db::open(&data.join("library.db"))?;
+    let root = db
+        .meta("library_root")?
+        .map(PathBuf::from)
+        .unwrap_or_else(|| test_home().map(|h| h.join("Music")).unwrap_or_else(default_root));
+    let _ = std::fs::create_dir_all(&root);
+    let volume: f32 = db.meta("volume")?.and_then(|v| v.parse().ok()).unwrap_or(0.8);
+    let shuffle = db.meta("shuffle")?.as_deref() == Some("1");
+    let repeat = match db.meta("repeat")?.as_deref() {
+        Some("1") => Repeat::All,
+        Some("2") => Repeat::One,
+        _ => Repeat::Off,
+    };
+    let db = Arc::new(Mutex::new(db));
+    let root = Arc::new(RwLock::new(root));
+
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
+    let hub = Arc::new(Hub::new(db.clone(), root.clone(), || post(|a| a.refresh_all())));
+    let ui = AppWindow::new()?;
+    let tracks = Rc::new(VecModel::<TrackItem>::default());
+    let downloads = Rc::new(VecModel::<DownloadItem>::default());
+    ui.set_tracks(ModelRc::from(tracks.clone()));
+    ui.set_downloads(ModelRc::from(downloads.clone()));
+    ui.set_volume(volume);
+    ui.set_shuffle(shuffle);
+    ui.set_repeat_mode(repeat.as_int());
+
+    let player = Player::start();
+    player.send(Cmd::Volume(volume as f64));
+    let mut state = State::default();
+    state.queue.shuffle = shuffle;
+    state.queue.repeat = repeat;
+
+    let app = Rc::new(App {
+        ui: ui.as_weak(),
+        db,
+        root,
+        hub,
+        player,
+        rt,
+        yt: YtDlp::new(&data.join("bin")),
+        yt_lock: Arc::new(tokio::sync::Mutex::new(())),
+        paths,
+        tracks,
+        downloads,
+        mdns: RefCell::new(None),
+        state: RefCell::new(state),
+    });
+    APP.with(|a| *a.borrow_mut() = Some(app.clone()));
+
+    wire(&ui);
+    app.start_hub();
+    app.refresh_all();
+    ui.set_device_name(app.db.lock().unwrap().device_name()?.into());
+    app.rescan(false);
+    app.load_ytdlp_version();
+
+    let timer = Timer::default();
+    timer.start(TimerMode::Repeated, Duration::from_millis(250), || with_app(|a| a.tick()));
+
+    ui.run()?;
+
+    {
+        let db = app.db.lock().unwrap();
+        let st = app.state.borrow();
+        let _ = db.set_meta("volume", &ui.get_volume().to_string());
+        let _ = db.set_meta("shuffle", if st.queue.shuffle { "1" } else { "0" });
+        let _ = db.set_meta("repeat", &st.queue.repeat.as_int().to_string());
+    }
+    // Skip slow teardown of the player, server and downloads.
+    std::process::exit(0);
+}
+
+fn wire(ui: &AppWindow) {
+    ui.on_play_index(|i| with_app(|a| a.play_index(i as usize)));
+    ui.on_play_all(|| with_app(|a| a.play_all()));
+    ui.on_toggle_play(|| with_app(|a| a.toggle_play()));
+    ui.on_next(|| with_app(|a| a.advance(false)));
+    ui.on_prev(|| with_app(|a| a.prev()));
+    ui.on_seek(|v| with_app(|a| a.seek(v)));
+    ui.on_set_volume(|v| with_app(|a| a.player.send(Cmd::Volume(v as f64))));
+    ui.on_toggle_shuffle(|| with_app(|a| a.toggle_shuffle()));
+    ui.on_cycle_repeat(|| with_app(|a| a.cycle_repeat()));
+    ui.on_search_changed(|_| with_app(|a| a.refresh_view()));
+    ui.on_show_library(|| with_app(|a| a.show_library()));
+    ui.on_show_playlist(|id| with_app(|a| a.show_playlist(&id)));
+    ui.on_show_sync(|| {
+        with_app(|a| {
+            a.ui().set_page(3);
+            a.refresh_peers();
+        })
+    });
+    ui.on_new_playlist(|name| with_app(|a| a.new_playlist(&name)));
+    ui.on_rename_playlist(|id, name| with_app(|a| a.rename_playlist(&id, &name)));
+    ui.on_delete_playlist(|id| with_app(|a| a.delete_playlist(&id)));
+    ui.on_add_to_playlist(|t, p| with_app(|a| a.add_to_playlist(&t, &p)));
+    ui.on_remove_from_playlist(|i| with_app(|a| a.remove_from_playlist(i as usize)));
+    ui.on_move_in_playlist(|i, j| with_app(|a| a.move_in_playlist(i as usize, j as usize)));
+    ui.on_delete_track(|id| with_app(|a| a.delete_track(&id)));
+    ui.on_show_in_folder(|id| with_app(|a| a.show_in_folder(&id)));
+    ui.on_import_files(|| with_app(|a| a.import_files()));
+    ui.on_rescan(|| with_app(|a| a.rescan(true)));
+    ui.on_yt_fetch(|url| with_app(|a| a.yt_fetch(url.to_string())));
+    ui.on_update_ytdlp(|| with_app(|a| a.update_ytdlp()));
+    ui.on_choose_library_folder(|| with_app(|a| a.choose_library_folder()));
+    ui.on_open_library_folder(|| {
+        with_app(|a| {
+            let root = a.root.read().unwrap().clone();
+            let _ = std::process::Command::new("explorer").arg(root).spawn();
+        })
+    });
+    ui.on_save_device_name(|n| with_app(|a| a.save_device_name(&n)));
+    ui.on_unpair(|id| {
+        with_app(|a| {
+            let _ = a.db.lock().unwrap().remove_peer(&id);
+            a.refresh_peers();
+        })
+    });
+}
+
+impl App {
+    fn ui(&self) -> AppWindow {
+        self.ui.upgrade().expect("window alive")
+    }
+
+    fn toast(&self, msg: impl Into<String>) {
+        self.ui().set_toast(msg.into().into());
+        self.state.borrow_mut().toast_until = now_ms() + 5000;
+    }
+
+    // ---------- server ----------
+
+    fn start_hub(&self) {
+        let (id, name) = {
+            let db = self.db.lock().unwrap();
+            (db.device_id().to_string(), db.device_name().unwrap_or_default())
+        };
+        let bind = bind_addr();
+        let lan = bind == "0.0.0.0";
+        if lan {
+            *self.mdns.borrow_mut() = mdns::advertise(&id, &name, DEFAULT_PORT).ok();
+        }
+        let hub = self.hub.clone();
+        self.rt.spawn(async move {
+            match tokio::net::TcpListener::bind((bind.as_str(), DEFAULT_PORT)).await {
+                Ok(listener) => {
+                    let ip = if lan { local_ip().map(|i| i.to_string()) } else { Some(bind.clone()) }
+                        .unwrap_or_else(|| "this PC".into());
+                    post(move |a| {
+                        a.state.borrow_mut().hub_status =
+                            format!("Ready for your phone at {ip}:{DEFAULT_PORT}. If it can't find this PC, type that address on the phone.");
+                        a.refresh_peers();
+                    });
+                    if let Err(e) = server::serve(hub, listener).await {
+                        post(move |a| a.state.borrow_mut().hub_status = format!("Sync server stopped: {e}"));
+                    }
+                }
+                Err(e) => post(move |a| {
+                    a.state.borrow_mut().hub_status = format!(
+                        "Can't sync: port {DEFAULT_PORT} is in use ({e}). Is Songs;Gate already open?"
+                    );
+                    a.refresh_peers();
+                }),
+            }
+        });
+    }
+
+    // ---------- views ----------
+
+    fn refresh_all(&self) {
+        self.refresh_playlists();
+        self.refresh_view();
+        self.refresh_peers();
+        self.ui().set_library_path(self.root.read().unwrap().to_string_lossy().to_string().into());
+    }
+
+    fn refresh_playlists(&self) {
+        let db = self.db.lock().unwrap();
+        let live: std::collections::HashSet<String> =
+            db.tracks().unwrap_or_default().into_iter().map(|r| r.track.id).collect();
+        let items: Vec<PlaylistItem> = db
+            .playlists()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|p| PlaylistItem {
+                count: p.track_ids.iter().filter(|t| live.contains(*t)).count() as i32,
+                id: p.id.into(),
+                name: p.name.into(),
+            })
+            .collect();
+        self.ui().set_playlists(ModelRc::new(VecModel::from(items)));
+    }
+
+    fn refresh_view(&self) {
+        let ui = self.ui();
+        let search = ui.get_search().to_lowercase();
+        let (rows, pl_index): (Vec<TrackRow>, Vec<usize>) = {
+            let db = self.db.lock().unwrap();
+            let all = db.tracks().unwrap_or_default();
+            if ui.get_page() == 1 {
+                match db.playlist(&ui.get_current_playlist_id()).ok().flatten().filter(|p| !p.deleted) {
+                    Some(p) => {
+                        let map: HashMap<&str, &TrackRow> = all.iter().map(|r| (r.track.id.as_str(), r)).collect();
+                        p.track_ids
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(k, id)| map.get(id.as_str()).map(|r| ((*r).clone(), k)))
+                            .unzip()
+                    }
+                    None => {
+                        ui.set_page(0);
+                        (all, vec![])
+                    }
+                }
+            } else {
+                (all, vec![])
+            }
+        };
+        let keep: Vec<bool> = rows
+            .iter()
+            .map(|r| {
+                search.is_empty()
+                    || [&r.track.title, &r.track.artist, &r.track.album].iter().any(|f| f.to_lowercase().contains(&search))
+            })
+            .collect();
+        let now = self.state.borrow().now.clone();
+        let mut ids = vec![];
+        let mut pl = vec![];
+        let mut items = vec![];
+        for (k, r) in rows.iter().enumerate() {
+            if !keep[k] {
+                continue;
+            }
+            ids.push(r.track.id.clone());
+            if let Some(&p) = pl_index.get(k) {
+                pl.push(p);
+            }
+            items.push(TrackItem {
+                id: r.track.id.clone().into(),
+                title: r.track.title.clone().into(),
+                artist: r.track.artist.clone().into(),
+                album: r.track.album.clone().into(),
+                duration: if r.track.duration_ms > 0 { fmt_ms(r.track.duration_ms) } else { String::new() }.into(),
+                missing: r.path.is_none(),
+                playing: now.as_deref() == Some(r.track.id.as_str()),
+            });
+        }
+        {
+            let mut st = self.state.borrow_mut();
+            st.view_ids = ids;
+            st.view_pl_index = pl;
+        }
+        self.tracks.set_vec(items);
+    }
+
+    fn mark_playing(&self) {
+        let now = self.state.borrow().now.clone();
+        for i in 0..self.tracks.row_count() {
+            let mut row = self.tracks.row_data(i).unwrap();
+            let playing = now.as_deref() == Some(row.id.as_str());
+            if row.playing != playing {
+                row.playing = playing;
+                self.tracks.set_row_data(i, row);
+            }
+        }
+    }
+
+    fn refresh_peers(&self) {
+        let peers: Vec<PeerItem> = self
+            .db
+            .lock()
+            .unwrap()
+            .peers()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|p| PeerItem { id: p.device_id.into(), name: p.name.into(), last_sync: ago(p.last_sync).into() })
+            .collect();
+        let ui = self.ui();
+        ui.set_peers(ModelRc::new(VecModel::from(peers)));
+        ui.set_hub_status(self.state.borrow().hub_status.clone().into());
+    }
+
+    fn show_library(&self) {
+        let ui = self.ui();
+        ui.set_page(0);
+        ui.set_selected_index(-1);
+        self.refresh_view();
+    }
+
+    fn show_playlist(&self, id: &str) {
+        let Some(p) = self.db.lock().unwrap().playlist(id).ok().flatten() else { return };
+        let ui = self.ui();
+        ui.set_current_playlist_id(p.id.into());
+        ui.set_current_playlist_name(p.name.into());
+        ui.set_page(1);
+        ui.set_selected_index(-1);
+        self.refresh_view();
+    }
+
+    // ---------- playback ----------
+
+    fn play_index(&self, i: usize) {
+        let ids = self.state.borrow().view_ids.clone();
+        if i >= ids.len() {
+            return;
+        }
+        self.state.borrow_mut().queue.set(ids, i);
+        self.play_current_or_skip();
+    }
+
+    fn play_all(&self) {
+        let len = self.state.borrow().view_ids.len();
+        if len == 0 {
+            return;
+        }
+        let start = if self.state.borrow().queue.shuffle { (now_ms() as usize) % len } else { 0 };
+        self.play_index(start);
+    }
+
+    fn play_current_or_skip(&self) {
+        let first = self.state.borrow().queue.current().map(str::to_string);
+        if let Some(id) = first {
+            if self.play_id(&id) {
+                return;
+            }
+            self.advance(false);
+        }
+    }
+
+    /// Moves through the queue until a track whose file is here plays.
+    fn advance(&self, auto: bool) {
+        let tries = self.state.borrow().queue.len().max(1);
+        let mut auto = auto;
+        for _ in 0..tries {
+            let next = self.state.borrow_mut().queue.next(auto);
+            match next {
+                Some(id) => {
+                    if self.play_id(&id) {
+                        return;
+                    }
+                    auto = false;
+                }
+                None => {
+                    self.player.send(Cmd::Pause);
+                    return;
+                }
+            }
+        }
+    }
+
+    fn prev(&self) {
+        if self.state.borrow().position_ms > 3000 {
+            self.player.send(Cmd::Seek(0));
+            return;
+        }
+        let id = self.state.borrow_mut().queue.prev();
+        if let Some(id) = id {
+            self.play_id(&id);
+        }
+    }
+
+    fn play_id(&self, id: &str) -> bool {
+        let Some(row) = self.db.lock().unwrap().track(id).ok().flatten() else { return false };
+        let Some(path) = row.path.clone().filter(|p| Path::new(p).exists()) else { return false };
+        let cover = self.cover_for(id, Path::new(&path));
+        self.player.send(Cmd::Load(Load {
+            path,
+            title: row.track.title.clone(),
+            artist: row.track.artist.clone(),
+            album: row.track.album.clone(),
+            cover: cover.as_ref().map(|c| c.to_string_lossy().to_string()),
+        }));
+        self.state.borrow_mut().now = Some(id.to_string());
+        let ui = self.ui();
+        ui.set_np_title(row.track.title.into());
+        ui.set_np_artist(row.track.artist.into());
+        match cover.and_then(|c| slint::Image::load_from_path(&c).ok()) {
+            Some(img) => {
+                ui.set_np_cover(img);
+                ui.set_np_has_cover(true);
+            }
+            None => ui.set_np_has_cover(false),
+        }
+        self.mark_playing();
+        true
+    }
+
+    /// Cover art cached as a file (the Windows media overlay needs a file too).
+    fn cover_for(&self, id: &str, path: &Path) -> Option<PathBuf> {
+        for ext in ["jpg", "png"] {
+            let p = self.paths.covers.join(format!("{id}.{ext}"));
+            if p.exists() {
+                return Some(p);
+            }
+        }
+        let none = self.paths.covers.join(format!("{id}.none"));
+        if none.exists() {
+            return None;
+        }
+        match library::cover_art(path) {
+            Some(bytes) => {
+                let ext = if bytes.starts_with(b"\x89PNG") { "png" } else { "jpg" };
+                let p = self.paths.covers.join(format!("{id}.{ext}"));
+                std::fs::write(&p, bytes).ok()?;
+                Some(p)
+            }
+            None => {
+                let _ = std::fs::write(none, b"");
+                None
+            }
+        }
+    }
+
+    fn toggle_play(&self) {
+        if self.state.borrow().now.is_none() {
+            self.play_all();
+        } else {
+            self.player.send(Cmd::Toggle);
+        }
+    }
+
+    fn seek(&self, v: f32) {
+        let dur = self.state.borrow().duration_ms;
+        if dur > 0 {
+            self.player.send(Cmd::Seek((v as f64 * dur as f64) as i64));
+        }
+    }
+
+    fn toggle_shuffle(&self) {
+        let on = {
+            let mut st = self.state.borrow_mut();
+            let on = !st.queue.shuffle;
+            st.queue.set_shuffle(on);
+            on
+        };
+        self.ui().set_shuffle(on);
+    }
+
+    fn cycle_repeat(&self) {
+        let r = {
+            let mut st = self.state.borrow_mut();
+            st.queue.repeat = st.queue.repeat.cycle();
+            st.queue.repeat
+        };
+        self.ui().set_repeat_mode(r.as_int());
+    }
+
+    fn tick(&self) {
+        let ui = self.ui();
+        let s = self.player.status();
+        ui.set_is_playing(s.playing);
+        if !ui.get_scrubbing() {
+            ui.set_position(if s.duration_ms > 0 { s.position_ms as f32 / s.duration_ms as f32 } else { 0.0 });
+            ui.set_pos_text(fmt_ms(s.position_ms).into());
+        }
+        ui.set_dur_text(fmt_ms(s.duration_ms).into());
+        let (ended, next, prev, failed) = {
+            let mut st = self.state.borrow_mut();
+            st.duration_ms = s.duration_ms;
+            st.position_ms = s.position_ms;
+            let seen = st.seen;
+            st.seen = (s.ended, s.next_requests, s.prev_requests, s.failures);
+            (s.ended != seen.0, s.next_requests != seen.1, s.prev_requests != seen.2, s.failures != seen.3)
+        };
+        if failed {
+            let now = self.state.borrow().now.clone();
+            let ext = now
+                .and_then(|id| self.db.lock().unwrap().track(&id).ok().flatten())
+                .and_then(|r| r.path)
+                .and_then(|p| Path::new(&p).extension().map(|e| e.to_string_lossy().to_lowercase()))
+                .unwrap_or_default();
+            let hint = if ["webm", "opus", "ogg", "oga", "mkv"].contains(&ext.as_str()) {
+                " Installing \"Web Media Extensions\" from the Microsoft Store adds this format."
+            } else {
+                ""
+            };
+            self.toast(format!("Can't play this file: {}.{hint}", s.last_error.trim_end_matches('.')));
+        }
+        if ended {
+            self.advance(true);
+        }
+        if next {
+            self.advance(false);
+        }
+        if prev {
+            self.prev();
+        }
+
+        let (code, secs) = self.hub.pair_code();
+        ui.set_pair_seconds(secs as i32);
+        let changed_code = self.state.borrow().last_code != code;
+        if changed_code {
+            ui.set_pair_code(format!("{} {}", &code[..3], &code[3..]).into());
+            self.state.borrow_mut().last_code = code;
+        }
+        let until = self.state.borrow().toast_until;
+        if until != 0 && now_ms() > until {
+            self.state.borrow_mut().toast_until = 0;
+            ui.set_toast("".into());
+        }
+    }
+
+    // ---------- playlists ----------
+
+    fn new_playlist(&self, name: &str) {
+        let name = name.trim();
+        if name.is_empty() {
+            return;
+        }
+        let p = self.db.lock().unwrap().create_playlist(name, "");
+        match p {
+            Ok(p) => {
+                self.refresh_playlists();
+                self.show_playlist(&p.id);
+            }
+            Err(e) => self.toast(format!("Could not create the playlist: {e}")),
+        }
+    }
+
+    fn rename_playlist(&self, id: &str, name: &str) {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        let _ = self.db.lock().unwrap().edit_playlist(id, |p| {
+            p.name = name.clone();
+            true
+        });
+        self.refresh_playlists();
+        self.toast("Playlist renamed");
+    }
+
+    fn delete_playlist(&self, id: &str) {
+        let name = self.db.lock().unwrap().playlist(id).ok().flatten().map(|p| p.name).unwrap_or_default();
+        let yes = rfd::MessageDialog::new()
+            .set_title("Delete playlist")
+            .set_description(format!("Delete the playlist \"{name}\"? The songs stay in your library. This also deletes it on your phone."))
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            == rfd::MessageDialogResult::Yes;
+        if !yes {
+            return;
+        }
+        let _ = self.db.lock().unwrap().delete_playlist(id);
+        self.refresh_playlists();
+        self.show_library();
+    }
+
+    fn add_to_playlist(&self, track: &str, playlist: &str) {
+        let mut added = false;
+        let mut name = String::new();
+        let _ = self.db.lock().unwrap().edit_playlist(playlist, |p| {
+            name = p.name.clone();
+            if p.track_ids.iter().any(|t| t == track) {
+                return false;
+            }
+            p.track_ids.push(track.to_string());
+            added = true;
+            true
+        });
+        self.toast(if added { format!("Added to {name}") } else { format!("Already in {name}") });
+        self.refresh_playlists();
+        if self.ui().get_page() == 1 {
+            self.refresh_view();
+        }
+    }
+
+    fn remove_from_playlist(&self, view_index: usize) {
+        let Some(k) = self.state.borrow().view_pl_index.get(view_index).copied() else { return };
+        let id = self.ui().get_current_playlist_id().to_string();
+        let _ = self.db.lock().unwrap().edit_playlist(&id, |p| {
+            if k < p.track_ids.len() {
+                p.track_ids.remove(k);
+                true
+            } else {
+                false
+            }
+        });
+        self.refresh_playlists();
+        self.refresh_view();
+    }
+
+    fn move_in_playlist(&self, from: usize, to: usize) {
+        let (a, b) = {
+            let st = self.state.borrow();
+            match (st.view_pl_index.get(from), st.view_pl_index.get(to)) {
+                (Some(&a), Some(&b)) => (a, b),
+                _ => return,
+            }
+        };
+        let id = self.ui().get_current_playlist_id().to_string();
+        let _ = self.db.lock().unwrap().edit_playlist(&id, |p| {
+            if a < p.track_ids.len() && b < p.track_ids.len() {
+                p.track_ids.swap(a, b);
+                true
+            } else {
+                false
+            }
+        });
+        self.ui().set_selected_index(to as i32);
+        self.refresh_view();
+    }
+
+    // ---------- library ----------
+
+    fn delete_track(&self, id: &str) {
+        let title = self.db.lock().unwrap().track(id).ok().flatten().map(|r| r.track.title).unwrap_or_default();
+        let yes = rfd::MessageDialog::new()
+            .set_title("Delete song")
+            .set_description(format!(
+                "Delete \"{title}\" from the library? The file is deleted on this PC and, at the next sync, on your phone too."
+            ))
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            == rfd::MessageDialogResult::Yes;
+        if !yes {
+            return;
+        }
+        if self.state.borrow().now.as_deref() == Some(id) {
+            self.player.send(Cmd::Stop);
+            self.state.borrow_mut().now = None;
+            let ui = self.ui();
+            ui.set_np_title("Nothing playing".into());
+            ui.set_np_artist("".into());
+            ui.set_np_has_cover(false);
+        }
+        let path = self.db.lock().unwrap().delete_track(id);
+        match path {
+            Ok(Some(p)) => {
+                // Give the media engine a moment to release the file.
+                let p2 = p.clone();
+                self.rt.spawn(async move {
+                    for _ in 0..10 {
+                        if std::fs::remove_file(&p2).is_ok() || !Path::new(&p2).exists() {
+                            return;
+                        }
+                        tokio::time::sleep(Duration::from_millis(300)).await;
+                    }
+                });
+            }
+            Ok(None) => {}
+            Err(e) => self.toast(format!("Could not delete: {e}")),
+        }
+        self.state.borrow_mut().queue.retain(|t| t != id);
+        self.refresh_all();
+    }
+
+    fn show_in_folder(&self, id: &str) {
+        if let Some(p) = self.db.lock().unwrap().track(id).ok().flatten().and_then(|r| r.path) {
+            let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{p}\"")).spawn();
+        }
+    }
+
+    fn import_files(&self) {
+        let Some(files) = rfd::FileDialog::new()
+            .set_title("Import songs or videos")
+            .add_filter("Audio and video", MEDIA_EXTENSIONS)
+            .pick_files()
+        else {
+            return;
+        };
+        let db = self.db.clone();
+        let root = self.root.read().unwrap().clone();
+        self.toast(format!("Importing {} files…", files.len()));
+        self.rt.spawn_blocking(move || {
+            let (mut added, mut dupes, mut failed) = (0, 0, 0);
+            for f in files {
+                let out = {
+                    let db = db.lock().unwrap();
+                    library::import_file(&db, &root, &f, None, ImportMode::Copy)
+                };
+                match out {
+                    Ok(ImportOutcome::Added(_)) => added += 1,
+                    Ok(ImportOutcome::Duplicate(_)) => dupes += 1,
+                    Err(_) => failed += 1,
+                }
+            }
+            post(move |a| {
+                let mut msg = format!("Imported {added} songs");
+                if dupes > 0 {
+                    msg += &format!(", {dupes} already in the library");
+                }
+                if failed > 0 {
+                    msg += &format!(", {failed} failed");
+                }
+                a.toast(msg);
+                a.refresh_all();
+            });
+        });
+    }
+
+    fn rescan(&self, announce: bool) {
+        let db = self.db.clone();
+        let root = self.root.read().unwrap().clone();
+        self.rt.spawn_blocking(move || {
+            let report = library::scan(&db, &root);
+            post(move |a| {
+                match report {
+                    Ok(r) if announce || r.added > 0 => a.toast(format!(
+                        "Found {} new songs{}",
+                        r.added,
+                        if r.missing > 0 { format!(", {} files missing (sync will restore them)", r.missing) } else { String::new() }
+                    )),
+                    Err(e) => a.toast(format!("Could not scan the library folder: {e}")),
+                    _ => {}
+                }
+                a.refresh_all();
+            });
+        });
+    }
+
+    fn choose_library_folder(&self) {
+        let Some(dir) = rfd::FileDialog::new().set_title("Choose the library folder").pick_folder() else { return };
+        let _ = self.db.lock().unwrap().set_meta("library_root", &dir.to_string_lossy());
+        *self.root.write().unwrap() = dir;
+        self.refresh_all();
+        self.rescan(true);
+    }
+
+    fn save_device_name(&self, name: &str) {
+        let name = name.trim();
+        if name.is_empty() {
+            return;
+        }
+        let id = {
+            let db = self.db.lock().unwrap();
+            let _ = db.set_meta("device_name", name);
+            db.device_id().to_string()
+        };
+        if let Some(old) = self.mdns.borrow_mut().take() {
+            let _ = old.shutdown();
+            *self.mdns.borrow_mut() = mdns::advertise(&id, name, DEFAULT_PORT).ok();
+        }
+        self.toast("Name saved");
+    }
+
+    // ---------- YouTube ----------
+
+    fn load_ytdlp_version(&self) {
+        let yt = self.yt.clone();
+        self.rt.spawn(async move {
+            if let Some(v) = yt.version().await {
+                post(move |a| a.ui().set_ytdlp_version(v.into()));
+            }
+        });
+    }
+
+    fn update_ytdlp(&self) {
+        let yt = self.yt.clone();
+        self.ui().set_yt_status("Updating yt-dlp…".into());
+        self.rt.spawn(async move {
+            let r = yt.update().await;
+            post(move |a| {
+                a.ui().set_yt_status(
+                    match r {
+                        Ok(msg) => msg,
+                        Err(e) => format!("Update failed: {e}"),
+                    }
+                    .into(),
+                );
+                a.load_ytdlp_version();
+            });
+        });
+    }
+
+    fn set_download(&self, index: usize, status: Option<String>, progress: Option<f32>) {
+        if let Some(mut row) = self.downloads.row_data(index) {
+            if let Some(s) = status {
+                row.status = s.into();
+            }
+            if let Some(p) = progress {
+                row.progress = p;
+            }
+            self.downloads.set_row_data(index, row);
+        }
+    }
+
+    fn yt_fetch(&self, url: String) {
+        let url = url.trim().to_string();
+        if url.is_empty() {
+            return;
+        }
+        if !url.starts_with("http") {
+            self.ui().set_yt_status("That doesn't look like a link. Copy it from the browser's address bar.".into());
+            return;
+        }
+        let ui = self.ui();
+        ui.set_yt_url("".into());
+        ui.set_yt_status(
+            if self.yt.installed() { "Looking up the link…" } else { "Getting yt-dlp (first time only)…" }.into(),
+        );
+        let yt = self.yt.clone();
+        let db = self.db.clone();
+        let root = self.root.clone();
+        let lock = self.yt_lock.clone();
+        let dl_dir = self.paths.downloads.join(uuid_like());
+        self.rt.spawn(async move {
+            let probe = match yt.probe(&url).await {
+                Ok(p) if !p.entries.is_empty() => p,
+                Ok(_) => return post(|a| a.ui().set_yt_status("No videos found at that link.".into())),
+                Err(e) => return post(move |a| a.ui().set_yt_status(format!("Couldn't read that link: {e}").into())),
+            };
+            let playlist_id = if probe.is_playlist {
+                let db = db.lock().unwrap();
+                match db.playlist_by_source(&url).ok().flatten() {
+                    Some(p) => Some(p.id),
+                    None => db.create_playlist(&probe.title, &url).ok().map(|p| p.id),
+                }
+            } else {
+                None
+            };
+            let (tx, rx) = std::sync::mpsc::channel::<usize>();
+            let entries = probe.entries.clone();
+            let title = probe.title.clone();
+            let is_pl = probe.is_playlist;
+            post(move |a| {
+                let base = a.downloads.row_count();
+                for e in &entries {
+                    a.downloads.push(DownloadItem {
+                        title: e.title.clone().into(),
+                        status: "Waiting".into(),
+                        progress: 0.0,
+                    });
+                }
+                let _ = tx.send(base);
+                a.ui().set_yt_status(
+                    if is_pl {
+                        format!("Downloading {} songs from \"{title}\"", entries.len())
+                    } else {
+                        "Downloading…".to_string()
+                    }
+                    .into(),
+                );
+                if is_pl {
+                    a.refresh_playlists();
+                }
+            });
+            let base = tokio::task::spawn_blocking(move || rx.recv().unwrap_or(0)).await.unwrap_or(0);
+            let _guard = lock.lock().await;
+            let (mut ok, mut failed) = (0, 0);
+            for (k, e) in probe.entries.iter().enumerate() {
+                let row = base + k;
+                post(move |a| a.set_download(row, Some("Downloading".into()), Some(0.0)));
+                let last = std::sync::atomic::AtomicU32::new(0);
+                let res = yt
+                    .download(&e.url, &dl_dir, |p| {
+                        let pct = (p * 100.0) as u32;
+                        if pct != last.swap(pct, std::sync::atomic::Ordering::Relaxed) {
+                            post(move |a| a.set_download(row, Some(format!("Downloading {pct}%")), Some(p)));
+                        }
+                    })
+                    .await;
+                let outcome = match res {
+                    Ok(file) => {
+                        let db = db.clone();
+                        let root = root.read().unwrap().clone();
+                        let (title, artist) = (e.title.clone(), e.artist.clone());
+                        let pl = playlist_id.clone();
+                        tokio::task::spawn_blocking(move || -> anyhow::Result<bool> {
+                            let mut meta = library::read_meta(&file);
+                            meta.title = title;
+                            if meta.artist.is_empty() || meta.artist == "NA" {
+                                meta.artist = artist;
+                            }
+                            let db = db.lock().unwrap();
+                            let out = library::import_file(&db, &root, &file, Some(meta), ImportMode::Move)?;
+                            let (id, fresh) = match out {
+                                ImportOutcome::Added(id) => (id, true),
+                                ImportOutcome::Duplicate(id) => (id, false),
+                            };
+                            if let Some(pl) = pl {
+                                db.edit_playlist(&pl, |p| {
+                                    if p.track_ids.contains(&id) {
+                                        false
+                                    } else {
+                                        p.track_ids.push(id.clone());
+                                        true
+                                    }
+                                })?;
+                            }
+                            Ok(fresh)
+                        })
+                        .await
+                        .map_err(anyhow::Error::from)
+                        .and_then(|r| r)
+                    }
+                    Err(err) => Err(err),
+                };
+                let status = match outcome {
+                    Ok(true) => {
+                        ok += 1;
+                        "Done".to_string()
+                    }
+                    Ok(false) => {
+                        ok += 1;
+                        "Already in your library".to_string()
+                    }
+                    Err(err) => {
+                        failed += 1;
+                        format!("Failed: {err}")
+                    }
+                };
+                post(move |a| {
+                    a.set_download(row, Some(status), Some(1.0));
+                    a.refresh_all();
+                });
+            }
+            let _ = tokio::fs::remove_dir_all(&dl_dir).await;
+            post(move |a| {
+                a.ui().set_yt_status(
+                    if failed == 0 {
+                        format!("Finished: {ok} downloaded.")
+                    } else {
+                        format!("Finished: {ok} downloaded, {failed} failed. Updating yt-dlp often fixes failures.")
+                    }
+                    .into(),
+                );
+                a.load_ytdlp_version();
+            });
+        });
+    }
+}
+
+fn uuid_like() -> String {
+    format!("{:x}", now_ms())
+}

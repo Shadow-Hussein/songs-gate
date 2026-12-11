@@ -1,0 +1,42 @@
+{
+  "comment": "Each case: should the remote record replace the local one? Only updated_at, updated_by and existence decide. Run by windows/songsgate-core and android/app unit tests.",
+  "cases": [
+    { "name": "no local record: apply remote",
+      "local": null,
+      "remote": { "updated_at": 100, "updated_by": "b" },
+      "apply": true },
+    { "name": "remote newer: apply",
+      "local": { "updated_at": 100, "updated_by": "a" },
+      "remote": { "updated_at": 101, "updated_by": "a" },
+      "apply": true },
+    { "name": "remote older: keep local",
+      "local": { "updated_at": 200, "updated_by": "a" },
+      "remote": { "updated_at": 199, "updated_by": "z" },
+      "apply": false },
+    { "name": "same time, remote device id greater: apply",
+      "local": { "updated_at": 300, "updated_by": "aaa" },
+      "remote": { "updated_at": 300, "updated_by": "bbb" },
+      "apply": true },
+    { "name": "same time, remote device id smaller: keep local",
+      "local": { "updated_at": 300, "updated_by": "bbb" },
+      "remote": { "updated_at": 300, "updated_by": "aaa" },
+      "apply": false },
+    { "name": "identical version: no-op",
+      "local": { "updated_at": 400, "updated_by": "abc" },
+      "remote": { "updated_at": 400, "updated_by": "abc" },
+      "apply": false },
+    { "name": "device ids compare byte-wise, uppercase sorts before lowercase",
+      "local": { "updated_at": 500, "updated_by": "a" },
+      "remote": { "updated_at": 500, "updated_by": "B" },
+      "apply": false },
+    { "name": "large clock values compare as int64",
+      "local": { "updated_at": 1765400000000, "updated_by": "x" },
+      "remote": { "updated_at": 1765400000001, "updated_by": "a" },
+      "apply": true }
+  ],
+  "clock": [
+    { "name": "wall clock ahead", "last": 100, "now": 500, "stamp": 500 },
+    { "name": "wall clock behind last", "last": 900, "now": 500, "stamp": 901 },
+    { "name": "wall clock equal to last", "last": 500, "now": 500, "stamp": 501 }
+  ]
+}
