@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
@@ -115,6 +116,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.songsgate.player.SongsGateApp
+import com.songsgate.player.data.SortBy
 import com.songsgate.player.data.TrackRow
 import com.songsgate.player.player.NowPlaying
 import com.songsgate.player.player.PlayerController
@@ -443,7 +445,7 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(Icons.Filled.Search, "Search") }
             IconButton(onClick = { finding = true }) { Icon(Icons.Filled.PhoneAndroid, "Find songs and videos on this phone") }
             IconButton(onClick = { picker.launch(arrayOf("audio/*", "video/*")) }) { Icon(Icons.Filled.Add, "Import files") }
-            IconButton(onClick = { app.player.play(shown, 0) }, enabled = shown.isNotEmpty()) {
+            IconButton(onClick = { app.player.playAll(shown) }, enabled = shown.isNotEmpty()) {
                 Icon(Icons.Filled.PlayArrow, "Play all")
             }
         }
@@ -547,6 +549,7 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
     }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var sorting by remember { mutableStateOf(false) }
     // Selected positions in the playlist (a song can be in it twice).
     var selected by remember { mutableStateOf(setOf<Int>()) }
     var addFor by remember { mutableStateOf<List<String>?>(null) }
@@ -574,8 +577,21 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
                 }
             }
         } else Header(p.name, back = back) {
-            IconButton(onClick = { app.player.play(rows.map { it.second }, 0) }, enabled = rows.isNotEmpty()) {
+            IconButton(onClick = { app.player.playAll(rows.map { it.second }) }, enabled = rows.isNotEmpty()) {
                 Icon(Icons.Filled.PlayArrow, "Play all")
+            }
+            Box {
+                IconButton(onClick = { sorting = true }, enabled = rows.size > 1) {
+                    Icon(Icons.AutoMirrored.Filled.Sort, "Sort playlist")
+                }
+                DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
+                    for (by in SortBy.entries) {
+                        DropdownMenuItem(
+                            text = { Text(if (by == SortBy.REVERSE) by.label else "Sort by ${by.label.replaceFirstChar { it.lowercase() }}") },
+                            onClick = { sorting = false; app.library.sortPlaylist(id, by) },
+                        )
+                    }
+                }
             }
             IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, "Rename") }
             IconButton(onClick = { deleting = true }) { Icon(Icons.Filled.Delete, "Delete playlist") }

@@ -249,6 +249,21 @@ class Library(private val context: Context, val db: Db) : SyncStore {
         onLocalChange()
     }
 
+    /** Rewrites the playlist's order, so it plays and syncs that way. */
+    fun sortPlaylist(playlistId: String, by: SortBy) {
+        val tracks = db.tracks().associate { it.track.id to it.track }
+        var changed = false
+        db.editPlaylist(playlistId) { p ->
+            val sorted = PlaylistSort.sort(p.trackIds, tracks, by)
+            changed = sorted != p.trackIds
+            if (changed) p.copy(trackIds = sorted) else null
+        }
+        if (changed) {
+            refresh()
+            onLocalChange()
+        }
+    }
+
     // ---------- SyncStore ----------
 
     override val deviceId: String get() = db.deviceId

@@ -454,6 +454,7 @@ export component AppWindow inherits Window {
     callback remove-rows(int);
     callback delete-rows(int);
     callback move-in-playlist(int, int);
+    callback sort-playlist(string);
     callback sync-now();
     callback confirm-answer(bool);
     callback show-in-folder(string);
@@ -635,6 +636,44 @@ export component AppWindow inherits Window {
                                         icon: "\u{E72C}";
                                         label: "Rescan the library folder";
                                         clicked => { root.rescan(); }
+                                    }
+                                    if root.page == 1: sort-menu := ContextMenuArea {
+                                        width: 40px;
+                                        height: 40px;
+                                        Menu {
+                                            MenuItem {
+                                                title: "Sort by title";
+                                                activated => { root.sort-playlist("title"); }
+                                            }
+                                            MenuItem {
+                                                title: "Sort by artist";
+                                                activated => { root.sort-playlist("artist"); }
+                                            }
+                                            MenuItem {
+                                                title: "Sort by album";
+                                                activated => { root.sort-playlist("album"); }
+                                            }
+                                            MenuItem {
+                                                title: "Sort by date added (newest first)";
+                                                activated => { root.sort-playlist("added"); }
+                                            }
+                                            MenuItem {
+                                                title: "Sort by length (shortest first)";
+                                                activated => { root.sort-playlist("duration"); }
+                                            }
+                                            MenuSeparator { }
+                                            MenuItem {
+                                                title: "Reverse order";
+                                                activated => { root.sort-playlist("reverse"); }
+                                            }
+                                        }
+                                        IconButton {
+                                            width: 40px;
+                                            height: 40px;
+                                            icon: "\u{E8CB}";
+                                            label: "Sort playlist";
+                                            clicked => { sort-menu.show({ x: 0px, y: self.height }); }
+                                        }
                                     }
                                     if root.page == 1: IconButton {
                                         width: 40px;

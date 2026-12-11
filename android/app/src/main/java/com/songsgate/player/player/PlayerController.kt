@@ -3,6 +3,7 @@ package com.songsgate.player.player
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -151,8 +152,17 @@ class PlayerController(context: Context, scope: CoroutineScope) {
                 .build()
         }
         c.setMediaItems(items, start, 0)
+        c.sendCustomCommand(PlaybackService.SHUFFLE_FROM_CURRENT, Bundle.EMPTY)
         c.prepare()
         c.play()
+    }
+
+    /** Plays all of `rows`: from the top, or from a random song when shuffle is on (as on the PC). */
+    fun playAll(rows: List<TrackRow>) {
+        val c = controller ?: return
+        val playable = rows.indices.filter { rows[it].path?.let { p -> File(p).exists() } == true }
+        if (playable.isEmpty()) return
+        play(rows, if (c.shuffleModeEnabled) playable.random() else 0)
     }
 
     fun toggle() {
@@ -160,7 +170,14 @@ class PlayerController(context: Context, scope: CoroutineScope) {
         if (c.isPlaying) c.pause() else c.play()
     }
 
-    fun next() = controller?.seekToNextMediaItem()
+    /** Skips ahead. After the last song it goes back to the first, whatever the repeat mode, as on the PC. */
+    fun next() {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) return
+        if (c.hasNextMediaItem()) c.seekToNextMediaItem()
+        else c.seekToDefaultPosition(c.currentTimeline.getFirstWindowIndex(c.shuffleModeEnabled))
+    }
+
     fun previous() = controller?.seekToPrevious()
     fun seekTo(ms: Long) = controller?.seekTo(ms)
 

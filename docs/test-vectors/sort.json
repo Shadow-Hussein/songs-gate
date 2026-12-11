@@ -1,0 +1,19 @@
+{
+  "_comment": "Sorting a playlist's songs. Both apps rewrite the playlist in the new order. Text is compared ignoring case and empty text goes last. Keys: title (then artist), artist (then album, then title), album (then title), added (newest first, then title), duration (shortest first, then title), reverse. Remaining ties keep the old order, and ids with no known track stay at the end in their old order, also for reverse. Rust: songsgate-core/src/sort.rs. Kotlin: data/PlaylistSort.kt.",
+  "tracks": [
+    {"id": "a", "title": "beta", "artist": "Zed", "album": "One", "duration_ms": 200000, "added_at": 300},
+    {"id": "b", "title": "Alpha", "artist": "", "album": "", "duration_ms": 100000, "added_at": 100},
+    {"id": "c", "title": "gamma", "artist": "adele", "album": "two", "duration_ms": 300000, "added_at": 200},
+    {"id": "d", "title": "Alpha", "artist": "Adele", "album": "One", "duration_ms": 100000, "added_at": 300},
+    {"id": "e", "title": "delta", "artist": "Zed", "album": "", "duration_ms": 50000, "added_at": 400}
+  ],
+  "playlist": ["a", "x", "b", "c", "d", "e"],
+  "cases": [
+    {"by": "title", "expect": ["d", "b", "a", "e", "c", "x"]},
+    {"by": "artist", "expect": ["d", "c", "a", "e", "b", "x"]},
+    {"by": "album", "expect": ["d", "a", "c", "b", "e", "x"]},
+    {"by": "added", "expect": ["e", "d", "a", "c", "b", "x"]},
+    {"by": "duration", "expect": ["e", "b", "d", "a", "c", "x"]},
+    {"by": "reverse", "expect": ["e", "d", "c", "b", "a", "x"]}
+  ]
+}

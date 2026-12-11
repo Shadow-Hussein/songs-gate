@@ -1,21 +1,21 @@
-# Graph Report - songs-gate  (2026-12-11)
+# Graph Report - songs-gate  (2026-12-12)
 
 ## Corpus Check
-- 60 files · ~53,099 words
+- 65 files · ~54,960 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 991 nodes · 2319 edges · 42 communities (32 shown, 6 thin omitted)
+- 1039 nodes · 2398 edges · 47 communities (36 shown, 7 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 39 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `21a23ef8`
+- Built from commit: `7ed07d78`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- wire
+- .ui
 - server.rs
 - Db
 - SyncClient
@@ -53,16 +53,21 @@
 - post
 - art.rs
 - .want_thumbs
+- SortBy
+- sort.rs
+- .toast
+- lib.rs
+- reveal_dialog
 
 ## God Nodes (most connected - your core abstractions)
-1. `App` - 88 edges
-2. `Library` - 50 edges
-3. `wire()` - 42 edges
+1. `App` - 89 edges
+2. `Library` - 51 edges
+3. `wire()` - 43 edges
 4. `Db` - 40 edges
 5. `Db` - 33 edges
-6. `Formats` - 25 edges
-7. `SongsGateApp` - 24 edges
-8. `PlayerController` - 24 edges
+6. `PlayerController` - 25 edges
+7. `Formats` - 25 edges
+8. `SongsGateApp` - 24 edges
 9. `Hub` - 24 edges
 10. `YouTube` - 23 edges
 
@@ -73,31 +78,27 @@
   android/app/src/main/java/com/songsgate/player/ui/YouTubeScreen.kt → android/app/src/main/java/com/songsgate/player/ui/Screens.kt
 - `router()` --calls--> `post()`  [INFERRED]
   windows/songsgate-core/src/server.rs → windows/songsgate-app/src/main.rs
-- `ago()` --calls--> `now_ms()`  [INFERRED]
-  windows/songsgate-app/src/main.rs → windows/songsgate-core/src/lib.rs
 - `put_file()` --calls--> `unique_path()`  [INFERRED]
   windows/songsgate-core/src/server.rs → windows/songsgate-core/src/library.rs
+- `SongsGateApp` --references--> `Library`  [EXTRACTED]
+  android/app/src/main/java/com/songsgate/player/SongsGateApp.kt → android/app/src/main/java/com/songsgate/player/data/Library.kt
 
 ## Import Cycles
 - None detected.
 
-## Communities (42 total, 6 thin omitted)
-
-### Community 0 - "wire"
-Cohesion: 0.12
-Nodes (6): AppWindow, Into, ThumbDone, added_message(), Vec, wire()
+## Communities (47 total, 7 thin omitted)
 
 ### Community 1 - "server.rs"
 Cohesion: 0.07
 Nodes (68): ApiError, AtomicU64, Body, ConnectInfo, Display, Duration, HeaderMap, Instant (+60 more)
 
 ### Community 2 - "Db"
-Cohesion: 0.09
-Nodes (29): Applied, Connection, add_delete_and_tombstone_flow(), concurrent_playlist_rename_later_wins(), Db, default_device_name(), PLAYLIST_COLS, playlist_from_row() (+21 more)
+Cohesion: 0.10
+Nodes (24): Applied, Connection, add_delete_and_tombstone_flow(), concurrent_playlist_rename_later_wins(), Db, default_device_name(), PLAYLIST_COLS, playlist_from_row() (+16 more)
 
 ### Community 3 - "SyncClient"
 Cohesion: 0.06
-Nodes (27): ChangeSet, JSONObject, Playlist, Track, HubInfo, JSONObject, Request, Response (+19 more)
+Nodes (28): ChangeSet, JSONObject, Playlist, Track, HubInfo, JSONObject, Request, Response (+20 more)
 
 ### Community 4 - "CLAUDE.md"
 Cohesion: 0.04
@@ -128,8 +129,8 @@ Cohesion: 0.06
 Nodes (65): android, TrackRow, StateFlow, TrackRow, NowPlaying, onEvents(), PlayerController, QueueItem (+57 more)
 
 ### Community 11 - "PlaybackService.kt"
-Cohesion: 0.14
-Nodes (14): Intent, PlaybackService, Callback, Listener, Intent, MainActivity, SongsGateTheme(), Bundle (+6 more)
+Cohesion: 0.11
+Nodes (18): Bundle, Intent, PlaybackService, Callback, Listener, Bundle, Intent, MainActivity (+10 more)
 
 ### Community 12 - "library.rs"
 Cohesion: 0.18
@@ -149,7 +150,7 @@ Nodes (15): MediaPlayer, Receiver, Sender, Cmd, handle(), Load, Player, Arc (+7 
 
 ### Community 16 - "merge.rs"
 Cohesion: 0.33
-Nodes (8): Ordering, Version, compare(), merge_vectors(), Option, Value, should_apply(), vectors()
+Nodes (8): Version, compare(), merge_vectors(), Option, Ordering, Value, should_apply(), vectors()
 
 ### Community 17 - "youtube.rs"
 Cohesion: 0.14
@@ -168,7 +169,7 @@ Cohesion: 0.33
 Nodes (5): For /graphify explain, For /graphify path, graphify reference: query, path, explain, Step 0 — Constrained query expansion (REQUIRED before traversal), Step 1 — Traversal
 
 ### Community 21 - "Formats"
-Cohesion: 0.12
+Cohesion: 0.11
 Nodes (7): Choice, Formats, JSONObject, Size, YtHit, FormatsTest, JSONObject
 
 ### Community 22 - "gradlew"
@@ -184,8 +185,8 @@ Cohesion: 0.50
 Nodes (3): For git commit hook, For native CLAUDE.md integration, graphify reference: commit hook and native CLAUDE.md integration
 
 ### Community 25 - "main.rs"
-Cohesion: 0.12
-Nodes (26): RefCell, add_to_playlist(), ago(), bind_addr(), default_root(), DETAIL_WORKERS, existing_download(), file_key() (+18 more)
+Cohesion: 0.11
+Nodes (26): RefCell, add_to_playlist(), added_message(), bind_addr(), default_root(), DETAIL_WORKERS, existing_download(), file_key() (+18 more)
 
 ### Community 35 - ".query"
 Cohesion: 0.42
@@ -197,11 +198,11 @@ Nodes (3): advertise(), Result, ServiceDaemon
 
 ### Community 38 - "App"
 Cohesion: 0.11
-Nodes (12): DownloadItem, ResultItem, Runtime, SharedString, VecModel, Weak, App, Arc (+4 more)
+Nodes (13): AppWindow, DownloadItem, ResultItem, Runtime, SharedString, VecModel, Weak, App (+5 more)
 
 ### Community 39 - "post"
-Cohesion: 0.18
-Nodes (13): BOOL, FileDialog, HWND, LPARAM, Rc, T, main(), post() (+5 more)
+Cohesion: 0.21
+Nodes (9): FileDialog, Rc, T, main(), post(), FnOnce, Send, with_app() (+1 more)
 
 ### Community 40 - "art.rs"
 Cohesion: 0.28
@@ -211,25 +212,45 @@ Nodes (13): Cached, crops_to_a_square(), image_path(), none_path(), png(), Optio
 Cohesion: 0.29
 Nodes (5): IntoIterator, Item, TrackItem, fmt_ms(), TrackRow
 
+### Community 42 - "SortBy"
+Cohesion: 0.11
+Nodes (12): Track, PlaylistSort, SortBy, ADDED, ALBUM, ARTIST, DURATION, REVERSE (+4 more)
+
+### Community 43 - "sort.rs"
+Cohesion: 0.24
+Nodes (9): HashMap, Option, Ordering, String, Track, Vec, sort_playlist(), SortBy (+1 more)
+
+### Community 44 - ".toast"
+Cohesion: 0.24
+Nodes (4): Into, ago(), port(), now_ms()
+
+### Community 45 - "lib.rs"
+Cohesion: 0.40
+Nodes (4): APP_NAME, DEFAULT_PORT, PROTOCOL, SERVICE_TYPE
+
+### Community 46 - "reveal_dialog"
+Cohesion: 0.50
+Nodes (4): BOOL, HWND, LPARAM, reveal_dialog()
+
 ## Knowledge Gaps
-- **99 isolated node(s):** `songsgate-app`, `REPO_URL`, `DETAIL_WORKERS`, `DOWNLOAD_URL`, `FFMPEG_URL` (+94 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 217 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **105 isolated node(s):** `TITLE`, `ARTIST`, `ALBUM`, `ADDED`, `DURATION` (+100 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 233 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **7 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `State` connect `server.rs` to `wire`, `App`, `ytdlp.rs`, `Screens.kt`, `Queue`, `youtube.rs`, `main.rs`?**
-  _High betweenness centrality (0.165) - this node is a cross-community bridge._
 - **Why does `SongsGateApp` connect `Screens.kt` to `YouTube`, `PlaybackService.kt`, `Library`, `SyncManager`?**
-  _High betweenness centrality (0.145) - this node is a cross-community bridge._
-- **Why does `App` connect `App` to `wire`, `server.rs`, `post`, `.want_thumbs`, `ytdlp.rs`, `Player`, `main.rs`?**
-  _High betweenness centrality (0.136) - this node is a cross-community bridge._
-- **What connects `songsgate-app`, `REPO_URL`, `DETAIL_WORKERS` to the rest of the system?**
-  _99 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `wire` be split into smaller, more focused modules?**
-  _Cohesion score 0.11666666666666667 - nodes in this community are weakly interconnected._
+  _High betweenness centrality (0.161) - this node is a cross-community bridge._
+- **Why does `Library` connect `Library` to `YouTube`, `Screens.kt`, `SyncClient`, `SyncManager`?**
+  _High betweenness centrality (0.134) - this node is a cross-community bridge._
+- **Why does `State` connect `server.rs` to `.ui`, `App`, `ytdlp.rs`, `Screens.kt`, `Queue`, `youtube.rs`, `main.rs`?**
+  _High betweenness centrality (0.129) - this node is a cross-community bridge._
+- **What connects `TITLE`, `ARTIST`, `ALBUM` to the rest of the system?**
+  _105 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `server.rs` be split into smaller, more focused modules?**
   _Cohesion score 0.0695970695970696 - nodes in this community are weakly interconnected._
 - **Should `Db` be split into smaller, more focused modules?**
-  _Cohesion score 0.08604038630377524 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.09994711792702274 - nodes in this community are weakly interconnected._
+- **Should `SyncClient` be split into smaller, more focused modules?**
+  _Cohesion score 0.055905220288781934 - nodes in this community are weakly interconnected._

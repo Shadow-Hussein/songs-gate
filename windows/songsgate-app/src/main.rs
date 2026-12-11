@@ -17,7 +17,8 @@ use songsgate_core::art::{self, Cached};
 use songsgate_core::db::Db;
 use songsgate_core::library::{self, ImportMode, ImportOutcome, MEDIA_EXTENSIONS};
 use songsgate_core::mdns::{self, ServiceDaemon};
-use songsgate_core::model::TrackRow;
+use songsgate_core::model::{Track, TrackRow};
+use songsgate_core::sort::{self, SortBy};
 use songsgate_core::server::{self, Hub};
 use songsgate_core::youtube::{self, Choice, Hit};
 use songsgate_core::{DEFAULT_PORT, now_ms};
@@ -312,6 +313,7 @@ fn wire(ui: &AppWindow) {
     ui.on_remove_rows(|i| with_app(|a| a.remove_rows(i)));
     ui.on_delete_rows(|i| with_app(|a| a.delete_rows(i)));
     ui.on_move_in_playlist(|i, j| with_app(|a| a.move_in_playlist(i as usize, j as usize)));
+    ui.on_sort_playlist(|by| with_app(|a| a.sort_playlist(&by)));
     ui.on_sync_now(|| with_app(|a| a.sync_now()));
     ui.on_confirm_answer(|yes| {
         with_app(|a| {
@@ -1138,6 +1140,25 @@ impl App {
             }
             st.anchor = Some(to);
         }
+        self.refresh_view();
+    }
+
+    /// Rewrites the open playlist's order, so it plays and syncs that way.
+    fn sort_playlist(&self, by: &str) {
+        let Some(by) = SortBy::parse(by) else { return };
+        let id = self.ui().get_current_playlist_id().to_string();
+        {
+            let db = self.db.lock().unwrap();
+            let rows = db.tracks().unwrap_or_default();
+            let map: HashMap<&str, &Track> = rows.iter().map(|r| (r.track.id.as_str(), &r.track)).collect();
+            let _ = db.edit_playlist(&id, |p| {
+                let sorted = sort::sort_playlist(&p.track_ids, &map, by);
+                let changed = sorted != p.track_ids;
+                p.track_ids = sorted;
+                changed
+            });
+        }
+        self.clear_selection();
         self.refresh_view();
     }
 
