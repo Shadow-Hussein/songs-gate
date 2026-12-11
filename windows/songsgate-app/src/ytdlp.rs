@@ -14,6 +14,8 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub url: String,
+    /// The video id. Downloaded files carry it in their name as "[id]".
+    pub id: String,
     pub title: String,
     pub artist: String,
 }
@@ -78,6 +80,8 @@ impl YtDlp {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        // Without this, yt-dlp writes titles and paths in the Windows code page when piped.
+        c.args(["--encoding", "utf-8"]);
         // YouTube needs a JavaScript runtime. yt-dlp looks for Deno by itself; allow Node too.
         if on_path("node") && !on_path("deno") {
             c.args(["--js-runtimes", "node"]);
@@ -131,16 +135,17 @@ impl YtDlp {
         let stdout = child.stdout.take().unwrap();
         let stderr = child.stderr.take().unwrap();
         let err_task = tokio::spawn(async move {
-            let mut lines = BufReader::new(stderr).lines();
+            let mut lines = BufReader::new(stderr).split(b'\n');
             let mut all = Vec::new();
-            while let Ok(Some(l)) = lines.next_line().await {
-                all.push(l);
+            while let Ok(Some(l)) = lines.next_segment().await {
+                all.push(String::from_utf8_lossy(&l).into_owned());
             }
             all
         });
-        let mut lines = BufReader::new(stdout).lines();
+        let mut lines = BufReader::new(stdout).split(b'\n');
         let mut file = None;
-        while let Some(line) = lines.next_line().await? {
+        while let Some(raw) = lines.next_segment().await? {
+            let line = String::from_utf8_lossy(&raw);
             let line = line.trim();
             if let Some(p) = line.strip_prefix("[sg]") {
                 if let Ok(v) = p.trim().trim_end_matches('%').trim().parse::<f32>() {
@@ -186,15 +191,15 @@ pub fn parse_probe(v: &serde_json::Value, url: &str) -> Probe {
                 if t == "[Private video]" || t == "[Deleted video]" {
                     return None;
                 }
+                let id = str_field(e, &["id"]);
                 let mut u = str_field(e, &["url", "webpage_url"]);
                 if !u.starts_with("http") {
-                    let id = str_field(e, &["id"]);
                     if id.is_empty() {
                         return None;
                     }
                     u = format!("https://www.youtube.com/watch?v={id}");
                 }
-                Some(Entry { url: u, title: if t.is_empty() { "Untitled".into() } else { t }, artist: str_field(e, &["channel", "uploader"]) })
+                Some(Entry { url: u, id, title: if t.is_empty() { "Untitled".into() } else { t }, artist: str_field(e, &["channel", "uploader"]) })
             })
             .collect();
         Probe { title, is_playlist: true, entries }
@@ -205,6 +210,7 @@ pub fn parse_probe(v: &serde_json::Value, url: &str) -> Probe {
             is_playlist: false,
             entries: vec![Entry {
                 url: if u.is_empty() { url.to_string() } else { u },
+                id: str_field(v, &["id"]),
                 title,
                 artist: str_field(v, &["artist", "channel", "uploader"]),
             }],
@@ -232,10 +238,12 @@ mod tests {
         assert_eq!(p.entries.len(), 2);
         assert_eq!(p.entries[1].url, "https://www.youtube.com/watch?v=c3");
         assert_eq!(p.entries[1].artist, "Up");
+        assert_eq!(p.entries[0].id, "a1");
 
         let v = parse_probe(&json!({"id":"z","title":"Song","channel":"Ch","webpage_url":"https://www.youtube.com/watch?v=z"}), "u");
         assert!(!v.is_playlist);
         assert_eq!(v.entries[0].title, "Song");
         assert_eq!(v.entries[0].artist, "Ch");
+        assert_eq!(v.entries[0].id, "z");
     }
 }

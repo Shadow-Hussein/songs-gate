@@ -187,11 +187,10 @@ fn load(player: &MediaPlayer, l: &Load) -> windows_core::Result<()> {
     music.SetTitle(&HSTRING::from(l.title.as_str()))?;
     music.SetArtist(&HSTRING::from(l.artist.as_str()))?;
     music.SetAlbumTitle(&HSTRING::from(l.album.as_str()))?;
-    if let Some(cover) = &l.cover {
-        if let Ok(f) = StorageFile::GetFileFromPathAsync(&HSTRING::from(cover.as_str())).and_then(|op| op.join()) {
+    if let Some(cover) = &l.cover
+        && let Ok(f) = StorageFile::GetFileFromPathAsync(&HSTRING::from(cover.as_str())).and_then(|op| op.join()) {
             props.SetThumbnail(&RandomAccessStreamReference::CreateFromFile(&f)?)?;
         }
-    }
     item.ApplyDisplayProperties(&props)?;
     player.SetSource(&item)?;
     Ok(())

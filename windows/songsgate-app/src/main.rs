@@ -969,9 +969,23 @@ impl App {
             });
             let base = tokio::task::spawn_blocking(move || rx.recv().unwrap_or(0)).await.unwrap_or(0);
             let _guard = lock.lock().await;
-            let (mut ok, mut failed) = (0, 0);
+            let (mut ok, mut skipped, mut failed) = (0, 0, 0);
             for (k, e) in probe.entries.iter().enumerate() {
                 let row = base + k;
+                // Skip videos downloaded before, on this PC or on the phone.
+                let existing = existing_download(&db.lock().unwrap(), &e.id);
+                if let Some(id) = existing {
+                    if let Some(pl) = &playlist_id {
+                        let db = db.lock().unwrap();
+                        let _ = add_to_playlist(&db, pl, &id);
+                    }
+                    skipped += 1;
+                    post(move |a| {
+                        a.set_download(row, Some("Already in your library".into()), Some(1.0));
+                        a.refresh_all();
+                    });
+                    continue;
+                }
                 post(move |a| a.set_download(row, Some("Downloading".into()), Some(0.0)));
                 let last = std::sync::atomic::AtomicU32::new(0);
                 let res = yt
@@ -1001,14 +1015,7 @@ impl App {
                                 ImportOutcome::Duplicate(id) => (id, false),
                             };
                             if let Some(pl) = pl {
-                                db.edit_playlist(&pl, |p| {
-                                    if p.track_ids.contains(&id) {
-                                        false
-                                    } else {
-                                        p.track_ids.push(id.clone());
-                                        true
-                                    }
-                                })?;
+                                add_to_playlist(&db, &pl, &id)?;
                             }
                             Ok(fresh)
                         })
@@ -1024,7 +1031,7 @@ impl App {
                         "Done".to_string()
                     }
                     Ok(false) => {
-                        ok += 1;
+                        skipped += 1;
                         "Already in your library".to_string()
                     }
                     Err(err) => {
@@ -1039,18 +1046,46 @@ impl App {
             }
             let _ = tokio::fs::remove_dir_all(&dl_dir).await;
             post(move |a| {
-                a.ui().set_yt_status(
-                    if failed == 0 {
-                        format!("Finished: {ok} downloaded.")
-                    } else {
-                        format!("Finished: {ok} downloaded, {failed} failed. Updating yt-dlp often fixes failures.")
-                    }
-                    .into(),
-                );
+                a.ui().set_yt_status(finished_message(ok, skipped, failed).into());
                 a.load_ytdlp_version();
             });
         });
     }
+}
+
+fn finished_message(ok: usize, skipped: usize, failed: usize) -> String {
+    let mut parts = vec![format!("{ok} downloaded")];
+    if skipped > 0 {
+        parts.push(format!("{skipped} already in your library"));
+    }
+    if failed > 0 {
+        parts.push(format!("{failed} failed"));
+    }
+    let mut msg = format!("Finished: {}.", parts.join(", "));
+    if failed > 0 {
+        msg.push_str(" Updating yt-dlp often fixes failures.");
+    }
+    msg
+}
+
+/// The track already made from this YouTube video, found by the "[id]" in its file name.
+fn existing_download(db: &Db, video_id: &str) -> Option<String> {
+    if video_id.is_empty() {
+        return None;
+    }
+    let tag = format!("[{video_id}]");
+    db.tracks().ok()?.into_iter().find(|t| t.track.file_name.contains(&tag)).map(|t| t.track.id)
+}
+
+fn add_to_playlist(db: &Db, playlist_id: &str, track_id: &str) -> anyhow::Result<()> {
+    db.edit_playlist(playlist_id, |p| {
+        if p.track_ids.iter().any(|t| t == track_id) {
+            false
+        } else {
+            p.track_ids.push(track_id.to_string());
+            true
+        }
+    })
 }
 
 fn uuid_like() -> String {

@@ -116,14 +116,13 @@ pub enum ImportMode {
 /// `meta` overrides the tags (used for YouTube downloads).
 pub fn import_file(db: &Db, root: &Path, src: &Path, meta: Option<Meta>, mode: ImportMode) -> Result<ImportOutcome> {
     let (id, size) = hash_file(src)?;
-    if let Some(existing) = db.track(&id)? {
-        if !existing.track.deleted && existing.path.as_deref().is_some_and(|p| Path::new(p).exists()) {
+    if let Some(existing) = db.track(&id)?
+        && !existing.track.deleted && existing.path.as_deref().is_some_and(|p| Path::new(p).exists()) {
             if mode == ImportMode::Move {
                 let _ = std::fs::remove_file(src);
             }
             return Ok(ImportOutcome::Duplicate(id));
         }
-    }
     let meta = meta.unwrap_or_else(|| read_meta(src));
     let file_name = src.file_name().and_then(|s| s.to_str()).unwrap_or("track").to_string();
     std::fs::create_dir_all(root)?;
@@ -189,11 +188,10 @@ pub fn scan(db: &Mutex<Db>, root: &Path) -> Result<ScanReport> {
         }
         let Ok((id, size)) = hash_file(&path) else { continue };
         let db = db.lock().unwrap();
-        if let Some(existing) = db.track(&id)? {
-            if !existing.track.deleted && existing.path.as_deref().is_some_and(|p| Path::new(p).exists()) {
+        if let Some(existing) = db.track(&id)?
+            && !existing.track.deleted && existing.path.as_deref().is_some_and(|p| Path::new(p).exists()) {
                 continue; // a second copy of a file the library already has
             }
-        }
         let meta = read_meta(&path);
         let track = Track {
             id,

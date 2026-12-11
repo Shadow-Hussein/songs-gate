@@ -215,8 +215,8 @@ impl Db {
     /// whose file was missing all become a present, current track.
     /// Returns `false` if the track already existed with a file (a duplicate).
     pub fn add_local_track(&self, mut t: Track, path: &str) -> Result<bool> {
-        if let Some(existing) = self.track(&t.id)? {
-            if !existing.track.deleted {
+        if let Some(existing) = self.track(&t.id)?
+            && !existing.track.deleted {
                 if existing.path.is_some() {
                     return Ok(false);
                 }
@@ -224,7 +224,6 @@ impl Db {
                 self.set_track_path(&t.id, Some(path))?;
                 return Ok(true);
             }
-        }
         t.updated_at = self.stamp()?;
         t.updated_by = self.device_id.clone();
         t.deleted = false;
@@ -350,11 +349,10 @@ impl Db {
 
     /// Loads a live playlist, lets `f` change it, and saves it if `f` returns true.
     pub fn edit_playlist(&self, id: &str, f: impl FnOnce(&mut Playlist) -> bool) -> Result<()> {
-        if let Some(mut p) = self.playlist(id)? {
-            if !p.deleted && f(&mut p) {
+        if let Some(mut p) = self.playlist(id)?
+            && !p.deleted && f(&mut p) {
                 self.save_playlist(&mut p)?;
             }
-        }
         Ok(())
     }
 
@@ -413,11 +411,10 @@ impl Db {
                 continue;
             }
             let mut path = local.and_then(|l| l.path);
-            if r.deleted {
-                if let Some(p) = path.take() {
+            if r.deleted
+                && let Some(p) = path.take() {
                     out.removed_paths.push(p);
                 }
-            }
             let seq = if mode == SeqMode::Bump { self.next_seq()? } else { 0 };
             self.write_track(r, path.as_deref(), seq)?;
             out.count += 1;

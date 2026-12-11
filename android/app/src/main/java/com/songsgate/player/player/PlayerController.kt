@@ -1,0 +1,129 @@
+package com.songsgate.player.player
+
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.songsgate.player.data.TrackRow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+
+data class NowPlaying(
+    val trackId: String? = null,
+    val title: String = "",
+    val artist: String = "",
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val shuffle: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val artwork: ByteArray? = null,
+)
+
+/** The app's handle on the playback service. */
+class PlayerController(context: Context, scope: CoroutineScope) {
+    private var controller: MediaController? = null
+    private val _state = MutableStateFlow(NowPlaying())
+    val state: StateFlow<NowPlaying> = _state
+
+    init {
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val future = MediaController.Builder(context, token).buildAsync()
+        future.addListener({
+            controller = future.get().also {
+                it.addListener(object : Player.Listener {
+                    override fun onEvents(player: Player, events: Player.Events) = update()
+                })
+            }
+            update()
+        }, ContextCompat.getMainExecutor(context))
+        scope.launch {
+            while (true) {
+                delay(500)
+                if (controller?.isPlaying == true) update()
+            }
+        }
+    }
+
+    private fun update() {
+        val c = controller ?: return
+        val md = c.mediaMetadata
+        _state.value = NowPlaying(
+            trackId = c.currentMediaItem?.mediaId,
+            title = md.title?.toString() ?: "",
+            artist = md.artist?.toString() ?: "",
+            isPlaying = c.isPlaying,
+            positionMs = c.currentPosition.coerceAtLeast(0),
+            durationMs = c.duration.takeIf { it > 0 } ?: 0,
+            shuffle = c.shuffleModeEnabled,
+            repeatMode = c.repeatMode,
+            artwork = md.artworkData,
+        )
+    }
+
+    /** Plays `rows` from `index`. Tracks whose file isn't here yet are left out. */
+    fun play(rows: List<TrackRow>, index: Int) {
+        val c = controller ?: return
+        val playable = rows.withIndex().filter { it.value.path?.let { p -> File(p).exists() } == true }
+        if (playable.isEmpty()) return
+        val start = playable.indexOfFirst { it.index >= index }.coerceAtLeast(0)
+        val items = playable.map { (_, r) ->
+            val uri = Uri.fromFile(File(r.path!!))
+            MediaItem.Builder()
+                .setMediaId(r.track.id)
+                .setUri(uri)
+                .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(r.track.title)
+                        .setArtist(r.track.artist.ifEmpty { null })
+                        .setAlbumTitle(r.track.album.ifEmpty { null })
+                        .build()
+                )
+                .build()
+        }
+        c.setMediaItems(items, start, 0)
+        c.prepare()
+        c.play()
+    }
+
+    fun toggle() {
+        val c = controller ?: return
+        if (c.isPlaying) c.pause() else c.play()
+    }
+
+    fun next() = controller?.seekToNextMediaItem()
+    fun previous() = controller?.seekToPrevious()
+    fun seekTo(ms: Long) = controller?.seekTo(ms)
+
+    fun toggleShuffle() {
+        controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    }
+
+    fun cycleRepeat() {
+        controller?.let {
+            it.repeatMode = when (it.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+        }
+    }
+
+    /** Stops if the current track was deleted. */
+    fun forget(trackId: String) {
+        val c = controller ?: return
+        for (i in c.mediaItemCount - 1 downTo 0) {
+            if (c.getMediaItemAt(i).mediaId == trackId) c.removeMediaItem(i)
+        }
+    }
+}

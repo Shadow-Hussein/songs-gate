@@ -76,6 +76,9 @@ component NavItem inherits Rectangle {
     in property <string> trailing;
     in property <bool> selected;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
     height: 36px;
     border-radius: 6px;
     background: root.selected ? #ffffff1a : ta.has-hover ? #ffffff0d : transparent;
