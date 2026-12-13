@@ -68,6 +68,10 @@ struct State {
     view_ids: Vec<String>,
     /// For a playlist page: each row's position in the playlist.
     view_pl_index: Vec<usize>,
+    /// What playing a row queues: the rows on screen, or on a playlist page the whole playlist
+    /// even while a search hides some of it. `view_play_at` is each row's place in it.
+    play_ids: Vec<String>,
+    view_play_at: Vec<usize>,
     /// Ids of the selected songs, and the row Shift+click extends from.
     checked: HashSet<String>,
     anchor: Option<usize>,
@@ -481,12 +485,15 @@ impl App {
             .collect();
         let mut ids = vec![];
         let mut pl = vec![];
+        let mut play_at = vec![];
+        let in_playlist = !pl_index.is_empty();
         let mut items = vec![];
         let mut shown = vec![];
         for (k, r) in rows.iter().enumerate() {
             if !keep[k] {
                 continue;
             }
+            play_at.push(if in_playlist { k } else { ids.len() });
             ids.push(r.track.id.clone());
             if let Some(&p) = pl_index.get(k) {
                 pl.push(p);
@@ -503,8 +510,10 @@ impl App {
             for item in &mut items {
                 item.checked = st.checked.contains(item.id.as_str());
             }
+            st.play_ids = if in_playlist { rows.iter().map(|r| r.track.id.clone()).collect() } else { ids.clone() };
             st.view_ids = ids;
             st.view_pl_index = pl;
+            st.view_play_at = play_at;
             if st.anchor.is_some_and(|a| a >= st.view_ids.len()) {
                 st.anchor = None;
             }
@@ -768,6 +777,9 @@ impl App {
         let ui = self.ui();
         ui.set_current_playlist_id(p.id.into());
         ui.set_current_playlist_name(p.name.into());
+        // Left-over search text would hide songs and shorten the queue, unlike on the phone.
+        ui.set_search("".into());
+        ui.set_search_open(false);
         ui.set_page(1);
         self.clear_selection();
         self.refresh_view();
@@ -775,22 +787,28 @@ impl App {
 
     // ---------- playback ----------
 
+    /// Plays row `i`, queueing what `play_ids` holds from that song on.
     fn play_index(&self, i: usize) {
-        let ids = self.state.borrow().view_ids.clone();
-        if i >= ids.len() {
+        let Some(at) = self.state.borrow().view_play_at.get(i).copied() else { return };
+        self.play_from(at);
+    }
+
+    fn play_from(&self, at: usize) {
+        let ids = self.state.borrow().play_ids.clone();
+        if at >= ids.len() {
             return;
         }
-        self.state.borrow_mut().queue.set(ids, i);
+        self.state.borrow_mut().queue.set(ids, at);
         self.play_current_or_skip();
     }
 
     fn play_all(&self) {
-        let len = self.state.borrow().view_ids.len();
+        let len = self.state.borrow().play_ids.len();
         if len == 0 {
             return;
         }
         let start = if self.state.borrow().queue.shuffle { (now_ms() as usize) % len } else { 0 };
-        self.play_index(start);
+        self.play_from(start);
     }
 
     fn play_current_or_skip(&self) {

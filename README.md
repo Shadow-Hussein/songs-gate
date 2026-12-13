@@ -14,6 +14,25 @@ An audio player for Windows and Android that keeps your songs and playlists the 
 | YouTube | `yt-dlp.exe`, fetched on first use | yt-dlp bundled by [youtubedl-android](https://github.com/JunkFood02/youtubedl-android) |
 | Library folder | `Music\SongsGate` (changeable in the app) | the app's own folder, or one you choose under **Sync** → **Library folder** |
 
+## Screenshots
+
+The PC app: the library, a playlist with the play queue open, and pairing with a phone.
+
+![The library on Windows, with a song paused in the player bar](docs/screenshots/windows-library.png)
+
+![A playlist on Windows with the queue open beside it](docs/screenshots/windows-queue.png)
+
+![Sync & settings on Windows, showing the pairing code and a connected phone](docs/screenshots/windows-sync.png)
+
+The phone app, after syncing with that PC: the same library and playlists, the player with **Up next**, and the sync screen.
+
+<p>
+  <img src="docs/screenshots/android-library.png" alt="The library on Android" width="24%">
+  <img src="docs/screenshots/android-playlist.png" alt="A playlist on Android" width="24%">
+  <img src="docs/screenshots/android-player.png" alt="The player on Android, with Up next below" width="24%">
+  <img src="docs/screenshots/android-sync.png" alt="The sync screen on Android, paired with the PC" width="24%">
+</p>
+
 ## Using it
 
 1. Start Songs;Gate on the PC. The first time, Windows asks whether to let it through the firewall: allow it on **private** networks. Sync uses TCP port 52801.
@@ -31,6 +50,8 @@ Song lists show each song's cover art. Songs without any, such as YouTube downlo
 **Play all, shuffle and repeat** work the same on both. **Play all** starts at the top of the list, or at a random song when shuffle is on. With shuffle on, the song you pick plays first and every other song then plays once in random order, with a new order each time the queue starts over. Repeat cycles through off, all and one: off stops after the last song, all starts over, and one replays the current song. Next always moves on, even in repeat one, and goes back to the first song after the last. Shuffle and repeat are remembered when the app is closed.
 
 **Playlist order.** Open a playlist and use **Move up** and **Move down** on a song (right-click on the PC, ⋮ on the phone), or the sort button to sort the whole playlist by title, artist, album, date added or length, or to reverse it. The new order syncs to the other device.
+
+**Search.** The search button in the library and in an open playlist shows only the songs whose title, artist or album matches. In the library, playing a song then queues only the songs found. In a playlist, playing a song still queues the whole playlist from that song on, and **Play all** plays all of it. While a search is on, selecting all picks only the songs shown, and **Move up** and **Move down** swap a song with the next one shown, leaving hidden songs where they are. Opening a playlist starts with the search empty. On the phone, **Rename** and **Delete playlist** are in the playlist's ⋮ menu.
 
 To act on several songs at once, select them: on the PC, click, Ctrl+click or Shift+click rows (or tick the box that appears on hover, Ctrl+A selects all), and on the phone long-press a song, then tap others. Then play them, add them to a playlist (or a new one), remove them from a playlist, or delete them. On the PC, right-clicking a selected row acts on the whole selection.
 

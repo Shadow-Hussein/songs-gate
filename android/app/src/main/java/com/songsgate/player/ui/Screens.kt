@@ -547,15 +547,32 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
         val map = tracks.associateBy { it.track.id }
         p.trackIds.mapIndexedNotNull { k, tid -> map[tid]?.let { k to it } }
     }
+    // Keyed by the playlist, so opening another one starts without a search, as on the PC.
+    var query by rememberSaveable(id) { mutableStateOf("") }
+    var searching by rememberSaveable(id) { mutableStateOf(false) }
+    // The rows the search leaves, with their index in `rows`: playing one still queues the whole playlist.
+    val shown = remember(rows, query) {
+        val q = query.trim().lowercase()
+        rows.withIndex().filter { (_, kr) ->
+            q.isEmpty() || listOf(kr.second.track.title, kr.second.track.artist, kr.second.track.album)
+                .any { it.lowercase().contains(q) }
+        }
+    }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
     // Selected positions in the playlist (a song can be in it twice).
     var selected by remember { mutableStateOf(setOf<Int>()) }
     var addFor by remember { mutableStateOf<List<String>?>(null) }
     val selecting = selected.isNotEmpty()
     // Positions shift when the playlist changes, so start over.
     LaunchedEffect(p.trackIds) { selected = emptySet() }
+    // Songs hidden by the search drop out of the selection, as on the PC.
+    LaunchedEffect(shown) {
+        val visible = shown.mapTo(HashSet()) { it.value.first }
+        selected = selected.filterTo(HashSet()) { it in visible }
+    }
     BackHandler(enabled = selecting) { selected = emptySet() }
     fun toggle(k: Int) {
         selected = if (k in selected) selected - k else selected + k
@@ -564,7 +581,7 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
         if (selecting) {
             val chosen = rows.filter { it.first in selected }.map { it.second }
             SelectionBar(selected.size, onClose = { selected = emptySet() }, onSelectAll = {
-                selected = rows.mapTo(HashSet()) { it.first }
+                selected = shown.mapTo(HashSet()) { it.value.first }
             }) {
                 IconButton(onClick = { app.player.play(chosen, 0); selected = emptySet() }) {
                     Icon(Icons.Filled.PlayArrow, "Play selected")
@@ -577,6 +594,9 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
                 }
             }
         } else Header(p.name, back = back) {
+            IconButton(onClick = { searching = !searching; if (!searching) query = "" }, enabled = rows.isNotEmpty()) {
+                Icon(Icons.Filled.Search, "Search")
+            }
             IconButton(onClick = { app.player.playAll(rows.map { it.second }) }, enabled = rows.isNotEmpty()) {
                 Icon(Icons.Filled.PlayArrow, "Play all")
             }
@@ -593,27 +613,49 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
                     }
                 }
             }
-            IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, "Rename") }
-            IconButton(onClick = { deleting = true }) { Icon(Icons.Filled.Delete, "Delete playlist") }
+            // Rename and delete go in a menu so the title still has room beside the search button.
+            Box {
+                IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                        onClick = { more = false; renaming = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete playlist") }, leadingIcon = { Icon(Icons.Filled.Delete, null) },
+                        onClick = { more = false; deleting = true },
+                    )
+                }
+            }
+        }
+        if (searching) {
+            OutlinedTextField(
+                query, { query = it }, singleLine = true, placeholder = { Text("Search") },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
         if (rows.isEmpty()) {
             Empty("This playlist is empty. In the library, use ⋮ → Add to playlist, or long-press to select several songs.")
+        } else if (shown.isEmpty()) {
+            Empty("No matches.")
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
-                itemsIndexed(rows, key = { _, (k, r) -> "$k-${r.track.id}" }) { i, (k, r) ->
+                itemsIndexed(shown, key = { _, (_, kr) -> "${kr.first}-${kr.second.track.id}" }) { i, (j, kr) ->
+                    val (k, r) = kr
                     TrackRowItem(
                         r, np.trackId == r.track.id,
-                        onClick = { if (selecting) toggle(k) else app.player.play(rows.map { it.second }, i) },
+                        onClick = { if (selecting) toggle(k) else app.player.play(rows.map { it.second }, j) },
                         selecting = selecting,
                         checked = k in selected,
                         onLongClick = { toggle(k) },
                     ) { close ->
                         DropdownMenuItem(text = { Text("Select") }, onClick = { toggle(k); close() })
+                        // With a search on, a song swaps with the next one shown, as on the PC.
                         DropdownMenuItem(text = { Text("Move up") }, enabled = i > 0, onClick = {
-                            app.library.movePlaylistItem(id, k, rows[i - 1].first); close()
+                            app.library.swapPlaylistItems(id, k, shown[i - 1].value.first); close()
                         })
-                        DropdownMenuItem(text = { Text("Move down") }, enabled = i < rows.size - 1, onClick = {
-                            app.library.movePlaylistItem(id, k, rows[i + 1].first); close()
+                        DropdownMenuItem(text = { Text("Move down") }, enabled = i < shown.size - 1, onClick = {
+                            app.library.swapPlaylistItems(id, k, shown[i + 1].value.first); close()
                         })
                         DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = {
                             app.library.removeFromPlaylist(id, setOf(k)); close()

@@ -3,7 +3,6 @@ package com.songsgate.player.player
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
-import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -152,7 +151,6 @@ class PlayerController(context: Context, scope: CoroutineScope) {
                 .build()
         }
         c.setMediaItems(items, start, 0)
-        c.sendCustomCommand(PlaybackService.SHUFFLE_FROM_CURRENT, Bundle.EMPTY)
         c.prepare()
         c.play()
     }

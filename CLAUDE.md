@@ -84,6 +84,7 @@ Every Android release must be signed with the same key, or phones refuse the upd
 - YouTube breaks old yt-dlp versions quickly. Windows fetches the latest `yt-dlp.exe` on first use; Android updates its bundled copy on first use and weekly. HTTP 403 errors on download usually mean yt-dlp is out of date.
 - R8 strips constructors that libraries create by reflection. WorkManager's Room database needed a keep rule in `proguard-rules.pro`; youtubedl-android, Jackson and commons-compress (youtubedl-android unzips Python and ffmpeg with it) are kept there too.
 - Flat yt-dlp searches (`ytsearchN:` with `--flat-playlist`) no longer include the channel or the view count. Both apps fill them in afterwards with `-O` lookups of a few videos at a time (`DETAILS_TEMPLATE`).
+- On Android, a Media3 custom command can reach the session before a `setMediaItems` sent just ahead of it. `PlaybackService` therefore redraws the shuffle order (picked song first) when the new list lands in the player, flagged in `onSetMediaItems`, not from a command sent by `PlayerController`.
 - `if let Some(x) = f(&db.lock().unwrap())` keeps the lock for the whole block. Bind the result to a variable first, or locking again inside deadlocks.
 - In Slint, list rows inside a `ContextMenuArea` collapse unless the area has an explicit height.
 - With a very long checkout path, the MSVC linker fails with LNK1104. Set `CARGO_TARGET_DIR` to a short folder.

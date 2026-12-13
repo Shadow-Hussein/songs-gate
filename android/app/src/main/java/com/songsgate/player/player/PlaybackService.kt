@@ -3,18 +3,16 @@ package com.songsgate.player.player
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
-import androidx.media3.session.SessionCommand
-import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.songsgate.player.ui.MainActivity
@@ -29,6 +27,9 @@ import com.songsgate.player.ui.MainActivity
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+
+    /** Set when a controller sends a new list, so the shuffle order is redrawn once the player has it. */
+    private var newQueue = false
 
     override fun onCreate() {
         super.onCreate()
@@ -61,6 +62,14 @@ class PlaybackService : MediaSessionService() {
                 if (shuffleModeEnabled) shuffleFromCurrent(player)
             }
 
+            // Reordering here, not in a separate command, so it can't run before the new list arrives
+            // and leave the picked song in the middle of the order with only part of the list after it.
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED || !newQueue) return
+                newQueue = false
+                if (player.shuffleModeEnabled) shuffleFromCurrent(player)
+            }
+
             override fun onRepeatModeChanged(repeatMode: Int) {
                 prefs.edit().putInt(KEY_REPEAT, repeatMode).apply()
             }
@@ -91,26 +100,15 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, player)
             .setSessionActivity(open)
             .setCallback(object : MediaSession.Callback {
-                override fun onConnect(
-                    session: MediaSession,
+                override fun onSetMediaItems(
+                    mediaSession: MediaSession,
                     controller: MediaSession.ControllerInfo,
-                ): MediaSession.ConnectionResult = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                    .setAvailableSessionCommands(
-                        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(SHUFFLE_FROM_CURRENT).build()
-                    )
-                    .build()
-
-                override fun onCustomCommand(
-                    session: MediaSession,
-                    controller: MediaSession.ControllerInfo,
-                    customCommand: SessionCommand,
-                    args: Bundle,
-                ): ListenableFuture<SessionResult> {
-                    if (customCommand.customAction == SHUFFLE_FROM_CURRENT.customAction) {
-                        if (player.shuffleModeEnabled) shuffleFromCurrent(player)
-                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-                    }
-                    return super.onCustomCommand(session, controller, customCommand, args)
+                    mediaItems: MutableList<MediaItem>,
+                    startIndex: Int,
+                    startPositionMs: Long,
+                ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+                    newQueue = true
+                    return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
                 }
 
                 // Controllers send items without their URI; it travels in requestMetadata.
@@ -150,8 +148,6 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
-        /** Sent after a new queue is set: put the song it starts with first in the shuffle order. */
-        val SHUFFLE_FROM_CURRENT = SessionCommand("com.songsgate.player.SHUFFLE_FROM_CURRENT", Bundle.EMPTY)
         private const val PREFS = "player"
         private const val KEY_SHUFFLE = "shuffle"
         private const val KEY_REPEAT = "repeat"
