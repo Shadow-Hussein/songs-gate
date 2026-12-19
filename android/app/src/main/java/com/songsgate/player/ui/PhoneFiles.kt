@@ -22,7 +22,7 @@ import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -231,7 +231,7 @@ fun LibraryFolderCard(app: SongsGateApp) {
         }
     }
 
-    Card(Modifier.fillMaxWidth().padding(16.dp)) {
+    OutlinedCard(Modifier.fillMaxWidth().padding(16.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Library folder", style = MaterialTheme.typography.titleMedium)
             Text(path, style = MaterialTheme.typography.bodySmall)
@@ -251,7 +251,7 @@ fun LibraryFolderCard(app: SongsGateApp) {
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { choose() }, enabled = !busy) { Text("Choose folder") }
+                Button(onClick = { choose() }, enabled = !busy, colors = inkButtonColors()) { Text("Choose folder") }
                 if (!app.library.usesOwnDir) {
                     OutlinedButton(onClick = { resetting = true }, enabled = !busy) { Text("Use app folder") }
                 }

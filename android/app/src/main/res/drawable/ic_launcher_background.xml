@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The logo's dark theme: ink #111111, the mark in #f2f2f2. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#16181D" />
+    <solid android:color="#111111" />
 </shape>

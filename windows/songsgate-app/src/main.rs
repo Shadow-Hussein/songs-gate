@@ -3,6 +3,7 @@
 mod player;
 mod queue;
 mod signin;
+mod theme;
 mod ytdlp;
 
 use std::cell::RefCell;
@@ -74,6 +75,8 @@ enum Listing {
 
 /// Runs when the user confirms a question.
 type OnYes = Box<dyn FnOnce(&App)>;
+/// Runs with the name the user typed.
+type OnName = Box<dyn FnOnce(&App, String)>;
 
 struct Cleared {
     queue: Queue,
@@ -106,15 +109,20 @@ struct State {
     toast_until: i64,
     hub_status: String,
     last_code: String,
-    /// The YouTube search results on screen.
+    /// The YouTube search results, and the recommendations, on screen.
     hits: Vec<Hit>,
-    /// Bumped by each search and each format lookup, so late answers to older ones are dropped.
+    rec_hits: Vec<Hit>,
+    /// Bumped by each search, each fetch of the recommendations and each format lookup, so late
+    /// answers to older ones are dropped.
     search_gen: u64,
+    rec_gen: u64,
     picker_gen: u64,
     /// The link whose file types are offered, and what yt-dlp said about it.
     pending: Option<(String, Probe)>,
     /// What to do if the user confirms the question on screen.
     confirm: Option<OnYes>,
+    /// What to do with the name typed in the name dialog.
+    name: Option<OnName>,
     /// For each row of the queue's "next up" list, its position in the play order.
     queue_rows: Vec<usize>,
     /// Thumbnails made so far (`None`: the song has no cover art), and those being made.
@@ -147,6 +155,7 @@ struct App {
     queue_next: Rc<VecModel<TrackItem>>,
     downloads: Rc<VecModel<DownloadItem>>,
     results: Rc<VecModel<ResultItem>>,
+    recs: Rc<VecModel<ResultItem>>,
     mdns: RefCell<Option<ServiceDaemon>>,
     sign_in: RefCell<Option<signin::SignIn>>,
     state: RefCell<State>,
@@ -240,15 +249,20 @@ fn main() -> anyhow::Result<()> {
     let queue_next = Rc::new(VecModel::<TrackItem>::default());
     let downloads = Rc::new(VecModel::<DownloadItem>::default());
     let results = Rc::new(VecModel::<ResultItem>::default());
+    let recs = Rc::new(VecModel::<ResultItem>::default());
     ui.set_tracks(ModelRc::from(tracks.clone()));
     ui.set_filter_rows(ModelRc::from(filter_rows.clone()));
     ui.set_queue_next(ModelRc::from(queue_next.clone()));
     ui.set_downloads(ModelRc::from(downloads.clone()));
     ui.set_results(ModelRc::from(results.clone()));
+    ui.set_yt_recs(ModelRc::from(recs.clone()));
     ui.set_volume(volume);
     ui.set_shuffle(shuffle);
     ui.set_repeat_mode(repeat.as_int());
     ui.set_yt_signed_in(std::fs::read_to_string(&paths.cookies).is_ok_and(|t| youtube::signed_in(&t)));
+    let theme_mode = theme::mode_from_meta(db.lock().unwrap().meta("theme").ok().flatten().as_deref());
+    ui.global::<Theme>().set_mode(theme_mode);
+    ui.global::<Theme>().set_system_dark(theme::system_dark());
 
     let player = Player::start();
     player.send(Cmd::Volume(volume as f64));
@@ -271,6 +285,7 @@ fn main() -> anyhow::Result<()> {
         queue_next,
         downloads,
         results,
+        recs,
         mdns: RefCell::new(None),
         sign_in: RefCell::new(None),
         state: RefCell::new(state),
@@ -278,6 +293,7 @@ fn main() -> anyhow::Result<()> {
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
 
     wire(&ui);
+    theme::watch(|dark| post(move |a| a.set_system_dark(dark)));
     app.start_hub();
     app.refresh_all();
     ui.set_device_name(app.db.lock().unwrap().device_name()?.into());
@@ -285,6 +301,7 @@ fn main() -> anyhow::Result<()> {
     app.rescan(false);
     app.load_ytdlp_version();
 
+    app.title_bars(0);
     let timer = Timer::default();
     timer.start(TimerMode::Repeated, Duration::from_millis(250), || with_app(|a| a.tick()));
 
@@ -354,14 +371,20 @@ fn wire(ui: &AppWindow) {
     ui.on_search_changed(|_| with_app(|a| a.refresh_view()));
     ui.on_show_library(|| with_app(|a| a.show_library()));
     ui.on_show_playlist(|id| with_app(|a| a.show_playlist(&id)));
+    ui.on_show_playlists(|| {
+        with_app(|a| {
+            a.ui().set_page(4);
+            a.clear_selection();
+        })
+    });
     ui.on_show_sync(|| {
         with_app(|a| {
             a.ui().set_page(3);
             a.refresh_peers();
         })
     });
-    ui.on_new_playlist(|name| with_app(|a| a.new_playlist(&name)));
-    ui.on_rename_playlist(|id, name| with_app(|a| a.rename_playlist(&id, &name)));
+    ui.on_ask_new_playlist(|| with_app(|a| a.ask_new_playlist()));
+    ui.on_ask_rename_playlist(|| with_app(|a| a.ask_rename_playlist()));
     ui.on_delete_playlist(|id| with_app(|a| a.delete_playlist(&id)));
     ui.on_row_click(|i, ctrl, shift| with_app(|a| a.row_click(i as usize, ctrl, shift)));
     ui.on_row_toggle(|i| with_app(|a| a.row_click(i as usize, true, false)));
@@ -386,11 +409,23 @@ fn wire(ui: &AppWindow) {
             }
         })
     });
+    ui.on_name_answer(|yes| {
+        with_app(|a| {
+            let then = a.state.borrow_mut().name.take();
+            let ui = a.ui();
+            ui.set_name_open(false);
+            let name = ui.get_name_value().trim().to_string();
+            if let (true, Some(then)) = (yes && !name.is_empty(), then) {
+                then(a, name);
+            }
+        })
+    });
+    ui.on_set_theme(|mode| with_app(|a| a.set_theme(mode)));
     ui.on_show_in_folder(|id| with_app(|a| a.show_in_folder(&id)));
     ui.on_import_files(|| with_app(|a| a.import_files()));
     ui.on_rescan(|| with_app(|a| a.rescan(true)));
     ui.on_yt_submit(|text| with_app(|a| a.yt_submit(text.to_string())));
-    ui.on_yt_open_result(|i| with_app(|a| a.yt_open_result(i as usize)));
+    ui.on_yt_open_result(|for_you, i| with_app(|a| a.yt_open_result(for_you, i as usize)));
     ui.on_yt_pick(|i| with_app(|a| a.yt_pick(i as usize)));
     ui.on_yt_close_picker(|| {
         with_app(|a| {
@@ -442,6 +477,46 @@ impl App {
         ui.set_confirm_text(text.into());
         ui.set_confirm_action(action.into());
         ui.set_confirm_open(true);
+    }
+
+    /// Asks for a name inside the window and runs `then` with it, trimmed and not empty.
+    fn ask_name(&self, title: &str, value: &str, action: &str, then: impl FnOnce(&App, String) + 'static) {
+        self.state.borrow_mut().name = Some(Box::new(then));
+        let ui = self.ui();
+        ui.set_name_title(title.into());
+        ui.set_name_value(value.into());
+        ui.set_name_action(action.into());
+        ui.set_name_open(true);
+    }
+
+    /// Light, dark or following Windows; kept on this PC only.
+    fn set_theme(&self, mode: i32) {
+        self.ui().global::<Theme>().set_mode(mode);
+        let _ = self.db.lock().unwrap().set_meta("theme", theme::mode_to_meta(mode));
+        if let Some(s) = self.sign_in.borrow().as_ref() {
+            s.window.global::<Theme>().set_mode(mode);
+        }
+        self.title_bars(0);
+    }
+
+    fn set_system_dark(&self, dark: bool) {
+        self.ui().global::<Theme>().set_system_dark(dark);
+        if let Some(s) = self.sign_in.borrow().as_ref() {
+            s.window.global::<Theme>().set_system_dark(dark);
+        }
+        self.title_bars(0);
+    }
+
+    /// Matches the title bars to the theme, waiting for Windows to make the main window first.
+    fn title_bars(&self, tries: u32) {
+        let ui = self.ui();
+        let dark = ui.global::<Theme>().get_dark();
+        if !theme::title_bar(ui.window(), dark) && tries < 100 {
+            Timer::single_shot(Duration::from_millis(50), move || with_app(|a| a.title_bars(tries + 1)));
+        }
+        if let Some(s) = self.sign_in.borrow().as_ref() {
+            theme::title_bar(s.window.window(), dark);
+        }
     }
 
     fn toast(&self, msg: impl Into<String>) {
@@ -1223,11 +1298,38 @@ impl App {
 
     // ---------- playlists ----------
 
+    fn ask_new_playlist(&self) {
+        let name = self.free_playlist_name();
+        self.ask_name("New playlist", &name, "Create", |a, name| a.new_playlist(&name));
+    }
+
+    fn ask_rename_playlist(&self) {
+        let ui = self.ui();
+        let id = ui.get_current_playlist_id().to_string();
+        self.ask_name("Rename playlist", &ui.get_current_playlist_name(), "Rename", move |a, name| {
+            a.rename_playlist(&id, &name)
+        });
+    }
+
+    /// "New playlist", or "New playlist 2" and so on when that name is taken.
+    fn free_playlist_name(&self) -> String {
+        let taken: HashSet<String> = self
+            .db
+            .lock()
+            .unwrap()
+            .playlists()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| !p.deleted)
+            .map(|p| p.name)
+            .collect();
+        (1..)
+            .map(|n| if n == 1 { "New playlist".to_string() } else { format!("New playlist {n}") })
+            .find(|n| !taken.contains(n))
+            .unwrap()
+    }
+
     fn new_playlist(&self, name: &str) {
-        let name = name.trim();
-        if name.is_empty() {
-            return;
-        }
         let p = self.db.lock().unwrap().create_playlist(name, "");
         match p {
             Ok(p) => {
@@ -1248,6 +1350,9 @@ impl App {
             true
         });
         self.refresh_playlists();
+        if self.ui().get_current_playlist_id() == id {
+            self.ui().set_current_playlist_name(name.into());
+        }
         self.toast("Playlist renamed");
     }
 
@@ -1265,7 +1370,8 @@ impl App {
                     let _ = db.delete_meta(&format!("filter:playlist:{id}"));
                 }
                 a.refresh_playlists();
-                a.show_library();
+                a.ui().set_page(4);
+                a.clear_selection();
             },
         );
     }
@@ -1294,21 +1400,20 @@ impl App {
         }
     }
 
-    /// Makes a playlist of the target songs and opens it, so its name can be typed right away.
+    /// Asks for a name, then makes a playlist of the target songs and opens it.
     fn new_playlist_with(&self, row: i32) {
         let ids = self.target_ids(row);
         if ids.is_empty() {
             return;
         }
+        let name = self.free_playlist_name();
+        self.ask_name("New playlist", &name, "Create", move |a, name| a.make_playlist_with(&name, ids));
+    }
+
+    fn make_playlist_with(&self, name: &str, ids: Vec<String>) {
         let made = {
             let db = self.db.lock().unwrap();
-            let taken: HashSet<String> =
-                db.playlists().unwrap_or_default().into_iter().filter(|p| !p.deleted).map(|p| p.name).collect();
-            let name = (1..)
-                .map(|n| if n == 1 { "New playlist".to_string() } else { format!("New playlist {n}") })
-                .find(|n| !taken.contains(n))
-                .unwrap();
-            db.create_playlist(&name, "").and_then(|p| {
+            db.create_playlist(name, "").and_then(|p| {
                 db.edit_playlist(&p.id, |pl| {
                     pl.track_ids = ids.clone();
                     true
@@ -1320,7 +1425,7 @@ impl App {
             Ok(p) => {
                 self.refresh_playlists();
                 self.show_playlist(&p.id);
-                self.toast(format!("Made \"{}\" with {}. Type a new name at the top to rename it.", p.name, songs(ids.len())));
+                self.toast(format!("Made \"{}\" with {}", p.name, songs(ids.len())));
             }
             Err(e) => self.toast(format!("Could not create the playlist: {e}")),
         }
@@ -1633,6 +1738,10 @@ impl App {
         }
         match signin::SignIn::open(&self.paths.webview, || post(|a| drop(a.sign_in.borrow_mut().take()))) {
             Ok(s) => {
+                let ui = self.ui();
+                let (from, to) = (ui.global::<Theme>(), s.window.global::<Theme>());
+                to.set_mode(from.get_mode());
+                to.set_system_dark(from.get_system_dark());
                 *self.sign_in.borrow_mut() = Some(s);
                 self.attach_sign_in(0);
             }
@@ -1649,7 +1758,9 @@ impl App {
             Ok(false) if tries < 100 => {
                 Timer::single_shot(Duration::from_millis(50), move || with_app(|a| a.attach_sign_in(tries + 1)));
             }
-            Ok(true) => {}
+            Ok(true) => {
+                theme::title_bar(s.window.window(), self.ui().global::<Theme>().get_dark());
+            }
             r => {
                 let _ = s.window.hide();
                 let e = r.err().map_or("the window didn't open".to_string(), |e| e.to_string());
@@ -1695,18 +1806,26 @@ impl App {
         match std::fs::remove_file(&self.paths.cookies) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => self.toast(format!("Couldn't sign out: {e}")),
             _ => {
-                let ui = self.ui();
-                ui.set_yt_signed_in(false);
-                if ui.get_yt_heading().starts_with("Recommended") {
-                    self.state.borrow_mut().search_gen += 1;
-                    self.state.borrow_mut().hits.clear();
-                    self.results.set_vec(Vec::new());
-                    ui.set_yt_heading("".into());
-                    ui.set_yt_searching(false);
-                    ui.set_yt_status("".into());
-                }
+                self.signed_out();
                 self.toast("Signed out of YouTube");
             }
+        }
+    }
+
+    /// Drops the recommendations, which belong to the account, and leaves the For you tab.
+    fn signed_out(&self) {
+        {
+            let mut st = self.state.borrow_mut();
+            st.rec_gen += 1;
+            st.rec_hits.clear();
+        }
+        self.recs.set_vec(Vec::new());
+        let ui = self.ui();
+        ui.set_yt_signed_in(false);
+        ui.set_yt_recs_loading(false);
+        ui.set_yt_recs_note("".into());
+        if ui.get_yt_tab() == 0 {
+            ui.set_yt_tab(1);
         }
     }
 
@@ -1736,10 +1855,19 @@ impl App {
         }
     }
 
-    /// Shows the signed-in user's recommendations when the YouTube page opens with nothing on it.
+    /// Opens on the recommendations when signed in, fetching them the first time.
     fn show_youtube(&self) {
         let ui = self.ui();
-        if ui.get_yt_signed_in() && self.results.row_count() == 0 && !ui.get_yt_searching() {
+        if !ui.get_yt_signed_in() {
+            if ui.get_yt_tab() == 0 {
+                ui.set_yt_tab(1);
+            }
+            return;
+        }
+        if self.results.row_count() == 0 && !ui.get_yt_searching() && ui.get_yt_tab() == 1 {
+            ui.set_yt_tab(0);
+        }
+        if self.recs.row_count() == 0 && !ui.get_yt_recs_loading() {
             self.yt_list(Listing::ForYou);
         }
     }
@@ -1748,21 +1876,29 @@ impl App {
         if self.yt.installed() { doing.into() } else { "Getting yt-dlp (first time only)…".into() }
     }
 
-    /// Fills the results with a search or the user's recommendations.
+    /// Fills the Results tab with a search, or the For you tab with the user's recommendations.
     fn yt_list(&self, what: Listing) {
+        let for_you = matches!(what, Listing::ForYou);
         let token = {
             let mut st = self.state.borrow_mut();
-            st.search_gen += 1;
-            st.search_gen
+            let g = if for_you { &mut st.rec_gen } else { &mut st.search_gen };
+            *g += 1;
+            *g
         };
-        let for_you = matches!(what, Listing::ForYou);
         let ui = self.ui();
-        ui.set_yt_status(self.first_use_note(if for_you { "Getting your recommendations…" } else { "Searching…" }));
-        ui.set_yt_searching(true);
-        ui.set_yt_heading(match &what {
-            Listing::ForYou => "Recommended for you".into(),
-            Listing::Search(q) => format!("Results for \u{201c}{q}\u{201d}").into(),
-        });
+        match &what {
+            Listing::ForYou => {
+                ui.set_yt_tab(0);
+                ui.set_yt_recs_loading(true);
+                ui.set_yt_recs_note(self.first_use_note(""));
+            }
+            Listing::Search(q) => {
+                ui.set_yt_tab(1);
+                ui.set_yt_status(self.first_use_note("Searching…"));
+                ui.set_yt_searching(true);
+                ui.set_yt_heading(format!("Results for \u{201c}{q}\u{201d}").into());
+            }
+        }
         let yt = self.yt.clone();
         let thumbs = self.paths.thumbs.clone();
         let cookies = self.paths.cookies.clone();
@@ -1779,24 +1915,29 @@ impl App {
                 Ok(_) => {
                     return post(move |a| {
                         // Signed out, or another listing started, meanwhile.
-                        if a.state.borrow().search_gen != token || !a.ui().get_yt_signed_in() {
+                        if a.state.borrow().rec_gen != token || !a.ui().get_yt_signed_in() {
                             return;
                         }
                         let _ = std::fs::remove_file(&a.paths.cookies);
-                        a.ui().set_yt_signed_in(false);
-                        a.ui().set_yt_searching(false);
-                        a.ui().set_yt_heading("".into());
+                        a.signed_out();
                         a.ui().set_yt_status("YouTube ended the sign-in. Sign in again to see your recommendations.".into());
                     });
                 }
                 Err(e) => {
                     return post(move |a| {
-                        if a.state.borrow().search_gen != token {
+                        if !a.current(for_you, token) {
                             return;
                         }
-                        a.ui().set_yt_searching(false);
-                        let what = if for_you { "Couldn't get your recommendations" } else { "Search failed" };
-                        a.ui().set_yt_status(format!("{what}: {e}. Updating yt-dlp often fixes this.").into());
+                        let ui = a.ui();
+                        if for_you {
+                            ui.set_yt_recs_loading(false);
+                            ui.set_yt_recs_note(
+                                format!("Couldn't get your recommendations: {e}. Updating yt-dlp often fixes this.").into(),
+                            );
+                        } else {
+                            ui.set_yt_searching(false);
+                            ui.set_yt_status(format!("Search failed: {e}. Updating yt-dlp often fixes this.").into());
+                        }
                     });
                 }
             };
@@ -1808,31 +1949,38 @@ impl App {
                 .map(|(i, h)| (i, h.thumbnail.clone(), thumbs.join(format!("{}.jpg", file_key(&h.id)))))
                 .collect();
             post(move |a| {
-                if a.state.borrow().search_gen != token {
+                if !a.current(for_you, token) {
                     return;
                 }
                 let ui = a.ui();
-                ui.set_yt_searching(false);
-                ui.set_yt_status(
-                    match (hits.is_empty(), for_you) {
-                        (false, _) => "",
-                        (true, false) => "No videos found.",
-                        (true, true) => "YouTube has no recommendations for this account yet. They come from what you watch on YouTube with watch history on.",
-                    }
-                    .into(),
-                );
-                a.results.set_vec(
-                    hits.iter()
-                        .map(|h| ResultItem {
-                            title: h.title.clone().into(),
-                            channel: h.channel.clone().into(),
-                            info: h.info.clone().into(),
-                            thumb: Default::default(),
-                            has_thumb: false,
-                        })
-                        .collect::<Vec<_>>(),
-                );
-                a.state.borrow_mut().hits = hits;
+                let rows: Vec<ResultItem> = hits
+                    .iter()
+                    .map(|h| ResultItem {
+                        title: h.title.clone().into(),
+                        channel: h.channel.clone().into(),
+                        info: h.info.clone().into(),
+                        thumb: Default::default(),
+                        has_thumb: false,
+                    })
+                    .collect();
+                if for_you {
+                    ui.set_yt_recs_loading(false);
+                    ui.set_yt_recs_note(
+                        if hits.is_empty() {
+                            "YouTube has no recommendations for this account yet. They come from what you watch on YouTube with watch history on."
+                        } else {
+                            ""
+                        }
+                        .into(),
+                    );
+                    a.recs.set_vec(rows);
+                    a.state.borrow_mut().rec_hits = hits;
+                } else {
+                    ui.set_yt_searching(false);
+                    ui.set_yt_status(if hits.is_empty() { "No videos found." } else { "" }.into());
+                    a.results.set_vec(rows);
+                    a.state.borrow_mut().hits = hits;
+                }
             });
             // Fill in channels and views a few at a time, top results first.
             for w in 0..DETAIL_WORKERS {
@@ -1840,7 +1988,9 @@ impl App {
                 let yt = yt.clone();
                 tokio::spawn(async move {
                     let _ = yt
-                        .details(&urls, |id, channel, views| post(move |a| a.set_details(token, &id, &channel, views)))
+                        .details(&urls, |id, channel, views| {
+                            post(move |a| a.set_details(for_you, token, &id, &channel, views))
+                        })
                         .await;
                 });
             }
@@ -1849,43 +1999,55 @@ impl App {
                     if !path.exists() && ytdlp::fetch_to(&url, &path).await.is_err() {
                         return;
                     }
-                    post(move |a| a.set_thumb(token, i, &path));
+                    post(move |a| a.set_thumb(for_you, token, i, &path));
                 });
             }
         });
     }
 
-    fn set_details(&self, token: u64, id: &str, channel: &str, views: Option<u64>) {
+    /// Whether `token` is still the latest listing of the For you or the Results tab.
+    fn current(&self, for_you: bool, token: u64) -> bool {
+        let st = self.state.borrow();
+        (if for_you { st.rec_gen } else { st.search_gen }) == token
+    }
+
+    fn set_details(&self, for_you: bool, token: u64, id: &str, channel: &str, views: Option<u64>) {
+        if !self.current(for_you, token) {
+            return;
+        }
         let updated = {
             let mut st = self.state.borrow_mut();
-            if st.search_gen != token {
-                return;
-            }
-            st.hits.iter_mut().position(|h| h.id == id).map(|i| {
-                st.hits[i].add_details(channel, views);
-                (i, st.hits[i].clone())
+            let hits = if for_you { &mut st.rec_hits } else { &mut st.hits };
+            hits.iter_mut().position(|h| h.id == id).map(|i| {
+                hits[i].add_details(channel, views);
+                (i, hits[i].clone())
             })
         };
         let Some((i, hit)) = updated else { return };
-        if let Some(mut row) = self.results.row_data(i) {
+        let model = if for_you { &self.recs } else { &self.results };
+        if let Some(mut row) = model.row_data(i) {
             row.channel = hit.channel.into();
             row.info = hit.info.into();
-            self.results.set_row_data(i, row);
+            model.set_row_data(i, row);
         }
     }
 
-    fn set_thumb(&self, token: u64, index: usize, path: &Path) {
-        if self.state.borrow().search_gen != token {
+    fn set_thumb(&self, for_you: bool, token: u64, index: usize, path: &Path) {
+        if !self.current(for_you, token) {
             return;
         }
-        let (Some(mut row), Ok(img)) = (self.results.row_data(index), slint::Image::load_from_path(path)) else { return };
+        let model = if for_you { &self.recs } else { &self.results };
+        let (Some(mut row), Ok(img)) = (model.row_data(index), slint::Image::load_from_path(path)) else { return };
         row.thumb = img;
         row.has_thumb = true;
-        self.results.set_row_data(index, row);
+        model.set_row_data(index, row);
     }
 
-    fn yt_open_result(&self, index: usize) {
-        let hit = self.state.borrow().hits.get(index).cloned();
+    fn yt_open_result(&self, for_you: bool, index: usize) {
+        let hit = {
+            let st = self.state.borrow();
+            if for_you { st.rec_hits.get(index).cloned() } else { st.hits.get(index).cloned() }
+        };
         if let Some(h) = hit {
             self.open_picker(h.url, h.title);
         }
@@ -1987,6 +2149,7 @@ impl App {
                     });
                 }
                 let _ = tx.send(base);
+                a.ui().set_yt_tab(2);
                 a.ui().set_yt_status(
                     if is_pl {
                         format!("Downloading {} songs from \"{title}\"", entries.len())

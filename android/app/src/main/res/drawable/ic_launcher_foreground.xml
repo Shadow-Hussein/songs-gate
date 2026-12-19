@@ -1,21 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The Songs;Gate mark (gear and eighth note), the clean version from design/logo/icon-small-*.svg.
+     Inside the 66 dp safe zone; also the monochrome layer for themed icons. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
-    android:viewportWidth="256" android:viewportHeight="256">
-    <group android:scaleX="0.62" android:scaleY="0.62" android:pivotX="128" android:pivotY="128">
-        <path android:pathData="M60,212V116a68,68 0,0 1,136 0v96"
-            android:strokeWidth="24" android:strokeLineCap="round" android:fillColor="#00000000">
-            <aapt:attr name="android:strokeColor">
-                <gradient android:type="linear" android:startX="0" android:startY="0"
-                    android:endX="256" android:endY="256"
-                    android:startColor="#FFA9B7FF" android:endColor="#FF5A68F0" />
-            </aapt:attr>
-        </path>
-        <path android:pathData="M142,82v78" android:strokeColor="#FFECEEF1"
-            android:strokeWidth="12" android:strokeLineCap="round" />
-        <path android:pathData="M142,82l28,12" android:strokeColor="#FFECEEF1"
-            android:strokeWidth="12" android:strokeLineCap="round" />
-        <path android:pathData="M123,162m-21,0a21,21 0,1 1,42 0a21,21 0,1 1,-42 0" android:fillColor="#FFECEEF1" />
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="53.17" android:translateY="35.85" android:scaleX="0.55" android:scaleY="0.55">
+        <path android:fillColor="#FFF2F2F2" android:fillType="evenOdd" android:pathData="M-14.0,-8.5 L-10.9,-11.6 L-9.0,-11.1 L-8.2,-6.7 L-6.6,-5.4 L-2.1,-5.4 L-1.2,-3.7 L-3.7,-0.0 L-3.5,2.0 L-0.4,5.1 L-0.9,7.0 L-5.3,7.8 L-6.6,9.4 L-6.6,13.9 L-8.3,14.8 L-12.0,12.3 L-14.0,12.5 L-17.1,15.6 L-19.0,15.1 L-19.8,10.7 L-21.4,9.4 L-25.9,9.4 L-26.8,7.7 L-24.3,4.0 L-24.5,2.0 L-27.6,-1.1 L-27.1,-3.0 L-22.7,-3.8 L-21.4,-5.4 L-21.4,-9.9 L-19.7,-10.8 L-16.0,-8.3Z M-9.8,2 a4.2,4.2 0 1 1 -8.4,0 a4.2,4.2 0 1 1 8.4,0Z" />
+        <group android:rotation="-24" android:pivotX="-4" android:pivotY="50">
+            <path android:fillColor="#FFF2F2F2" android:pathData="M-17,50 a13,9.5 0 1,0 26,0 a13,9.5 0 1,0 -26,0 Z" />
+        </group>
+        <path android:fillColor="#FFF2F2F2" android:pathData="M5.5,48 L12.5,46 L12.5,-14 L5.5,-14 Z" />
+        <path android:fillColor="#FFF2F2F2" android:pathData="M5.5,-16 L12.5,-16 C14.0,-6 22,-2 27,8 C31,16 30,26 25,33 C27,24 24,16 18,12 C14,9 12.5,8 12.5,6 Z" />
+        <path android:fillColor="#FFF2F2F2" android:pathData="M5,54 C5,66 -2,76 -13,82 C-6,74 -4,66 -5,58 Z" />
     </group>
 </vector>

@@ -68,7 +68,10 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -128,8 +131,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.songsgate.player.R
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.songsgate.player.SongsGateApp
@@ -151,7 +158,7 @@ private val tabs = listOf(
     Tab("Library", Icons.Filled.LibraryMusic),
     Tab("Playlists", Icons.AutoMirrored.Filled.QueueMusic),
     Tab("YouTube", Icons.Filled.Download),
-    Tab("Sync", Icons.Filled.Sync),
+    Tab("Sync & settings", Icons.Filled.Sync),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -192,13 +199,16 @@ fun AppRoot(app: SongsGateApp, sharedUrl: MutableState<String?>) {
             }
         },
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            when (tab) {
-                0 -> LibraryScreen(app, np)
-                1 -> openPlaylist?.let { PlaylistScreen(app, np, it) { openPlaylist = null } }
-                    ?: PlaylistsScreen(app) { openPlaylist = it }
-                2 -> YouTubeScreen(app, sharedUrl)
-                else -> SyncScreen(app)
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            Wordmark(Modifier.padding(start = 16.dp, top = 2.dp, bottom = 6.dp).height(30.dp))
+            Box(Modifier.weight(1f)) {
+                when (tab) {
+                    0 -> LibraryScreen(app, np)
+                    1 -> openPlaylist?.let { PlaylistScreen(app, np, it) { openPlaylist = null } }
+                        ?: PlaylistsScreen(app) { openPlaylist = it }
+                    2 -> YouTubeScreen(app, sharedUrl)
+                    else -> SyncScreen(app)
+                }
             }
         }
     }
@@ -223,27 +233,94 @@ fun AppRoot(app: SongsGateApp, sharedUrl: MutableState<String?>) {
 
 // ---------- shared pieces ----------
 
+/** The theme's wordmark, for the top of the app and the About card. */
 @Composable
-internal fun Header(title: String, back: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
+internal fun Wordmark(modifier: Modifier = Modifier) {
+    val dark = MaterialTheme.colorScheme.isDark
+    Image(
+        painterResource(if (dark) R.drawable.wordmark_dark else R.drawable.wordmark_light), "Songs;Gate",
+        modifier.aspectRatio(680f / 119f), contentScale = ContentScale.Fit,
+    )
+}
+
+@Composable
+internal fun Header(
+    title: String,
+    back: (() -> Unit)? = null,
+    subtitle: String? = null,
+    // The buttons on their own line under the title, so a long name (a playlist's) still shows.
+    stacked: Boolean = false,
+    actions: @Composable () -> Unit = {},
+) {
+    if (stacked) {
+        Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp)) {
+            Row(Modifier.padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (back != null) IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    subtitle.orEmpty(), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+                )
+                actions()
+            }
+        }
+        return
+    }
     Row(
-        Modifier.fillMaxWidth().padding(start = if (back == null) 20.dp else 4.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(start = if (back == null) 16.dp else 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (back != null) {
             IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
         }
-        Text(
-            title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         actions()
     }
 }
 
+/** The main button of a list's header, filled with ink as on the PC. */
+@Composable
+internal fun PlayAllButton(enabled: Boolean, onClick: () -> Unit) {
+    FilledIconButton(
+        onClick = onClick, enabled = enabled, modifier = Modifier.size(40.dp),
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface,
+        ),
+    ) { Icon(Icons.Filled.PlayArrow, "Play all") }
+}
+
+/** A short note where a list has nothing to show, such as "No matches." */
 @Composable
 internal fun Empty(text: String) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** An empty list: the logo's mark and brush line, and what to do. */
+@Composable
+internal fun EmptyState(title: String, text: String) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Mark(76.dp)
+        Spacer(Modifier.height(8.dp))
+        BrushLine(150.dp)
+        Spacer(Modifier.height(14.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -470,7 +547,7 @@ private fun SelectionBar(count: Int, onClose: () -> Unit, onSelectAll: () -> Uni
     ) {
         IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Stop selecting") }
         Text(
-            "$count selected", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            "$count selected", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, fontSize = 18.sp,
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onSelectAll) { Icon(Icons.Filled.SelectAll, "Select all") }
@@ -532,6 +609,23 @@ private fun AddToPlaylistDialog(
     )
 }
 
+/** Asks, then deletes songs from the library on both devices. */
+@Composable
+private fun DeleteSongsDialog(app: SongsGateApp, list: List<TrackRow>, onDeleted: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmDialog(
+        if (list.size == 1) "Delete song" else "Delete ${songs(list.size)}",
+        if (list.size == 1) "Delete \"${list[0].track.title}\"? It is deleted on this phone and, at the next sync, on your PC too."
+        else "Delete ${songs(list.size)}? They are deleted on this phone and, at the next sync, on your PC too.",
+        "Delete",
+        onConfirm = {
+            list.forEach { app.player.forget(it.track.id) }
+            app.library.deleteTracks(list.map { it.track.id })
+            onDeleted()
+        },
+        onDismiss = onDismiss,
+    )
+}
+
 @Composable
 private fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
@@ -544,14 +638,14 @@ private fun ConfirmDialog(title: String, text: String, confirm: String, onConfir
 }
 
 @Composable
-private fun NameDialog(title: String, initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+private fun NameDialog(title: String, initial: String, action: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }) },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = { onSave(name); onDismiss() }) { Text("Save") }
+            TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim()); onDismiss() }) { Text(action) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
@@ -626,14 +720,14 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
                 }
                 IconButton(onClick = { deleteFor = chosen }) { Icon(Icons.Filled.Delete, "Delete selected") }
             }
-        } else Header("Library") {
-            IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(Icons.Filled.Search, "Search") }
-            FilterButton(filter.isActive) { filtering = true }
-            IconButton(onClick = { finding = true }) { Icon(Icons.Filled.PhoneAndroid, "Find songs and videos on this phone") }
-            IconButton(onClick = { picker.launch(arrayOf("audio/*", "video/*")) }) { Icon(Icons.Filled.Add, "Import files") }
-            IconButton(onClick = { app.player.playAll(shown) }, enabled = shown.isNotEmpty()) {
-                Icon(Icons.Filled.PlayArrow, "Play all")
+        } else Header("Library", subtitle = countText(shown.size, rows.size, filter.isActive || query.isNotBlank())) {
+            PlayAllButton(shown.isNotEmpty()) { app.player.playAll(shown) }
+            IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, if (searching) "Close search" else "Search")
             }
+            FilterButton(filter.isActive) { filtering = true }
+            IconButton(onClick = { picker.launch(arrayOf("audio/*", "video/*")) }) { Icon(Icons.Filled.Add, "Import songs or videos") }
+            IconButton(onClick = { finding = true }) { Icon(Icons.Filled.PhoneAndroid, "Find songs and videos on this phone") }
         }
         if (searching) {
             OutlinedTextField(
@@ -642,12 +736,13 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
             )
         }
         if (filter.isActive) FilteredBar(listed.size, rows.size) { app.library.setFilter(SongFilter.LIBRARY_KEY, filter.cleared()) }
-        if (shown.isEmpty()) {
-            Empty(
-                if (rows.isEmpty()) "No songs yet. Tap + to import files, the phone icon to find songs and videos on this phone, download from YouTube, or pair with your PC in Sync."
-                else if (listed.isEmpty()) "No songs match the filters."
-                else "No matches."
+        if (rows.isEmpty()) {
+            EmptyState(
+                "No songs yet",
+                "Tap + to import files, the phone icon to find songs and videos on this phone, download from YouTube, or pair with your PC in Sync & settings.",
             )
+        } else if (shown.isEmpty()) {
+            Empty(if (listed.isEmpty()) "No songs match the filters." else "No matches.")
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 itemsIndexed(shown, key = { _, r -> r.track.id }) { i, r ->
@@ -658,14 +753,11 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
                         checked = r.track.id in selected,
                         onLongClick = { toggle(r.track.id) },
                     ) { close ->
-                        DropdownMenuItem(text = { Text("Select") }, onClick = { toggle(r.track.id); close() })
+                        DropdownMenuItem(text = { Text("Play") }, enabled = r.path != null, onClick = { app.player.play(shown, i); close() })
                         QueueMenuItems { close(); queueSongs(ctx, app, listOf(r), it) }
                         DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { addFor = listOf(r.track.id); close() })
-                        DropdownMenuItem(
-                            text = { Text("Delete from library") },
-                            leadingIcon = { Icon(Icons.Filled.Delete, null) },
-                            onClick = { deleteFor = listOf(r); close() },
-                        )
+                        DropdownMenuItem(text = { Text("Select") }, onClick = { toggle(r.track.id); close() })
+                        DropdownMenuItem(text = { Text("Delete from library") }, onClick = { deleteFor = listOf(r); close() })
                     }
                 }
             }
@@ -677,21 +769,12 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
         }
     }
     addFor?.let { ids -> AddToPlaylistDialog(app, ids) { added -> addFor = null; if (added) selected = emptySet() } }
-    deleteFor?.let { list ->
-        ConfirmDialog(
-            if (list.size == 1) "Delete song" else "Delete ${songs(list.size)}",
-            if (list.size == 1) "Delete \"${list[0].track.title}\"? It is deleted on this phone and, at the next sync, on your PC too."
-            else "Delete ${songs(list.size)}? They are deleted on this phone and, at the next sync, on your PC too.",
-            "Delete",
-            onConfirm = {
-                list.forEach { app.player.forget(it.track.id) }
-                app.library.deleteTracks(list.map { it.track.id })
-                selected = emptySet()
-            },
-            onDismiss = { deleteFor = null },
-        )
-    }
+    deleteFor?.let { list -> DeleteSongsDialog(app, list, onDeleted = { selected = emptySet() }, onDismiss = { deleteFor = null }) }
 }
+
+/** "6 songs", or "Showing 2 of 6 songs" while a filter or search hides some. */
+private fun countText(shown: Int, total: Int, narrowed: Boolean) =
+    if (narrowed) "Showing $shown of ${songs(total)}" else songs(total)
 
 // ---------- playlists ----------
 
@@ -702,18 +785,23 @@ private fun PlaylistsScreen(app: SongsGateApp, onOpen: (String) -> Unit) {
     val live = remember(tracks) { tracks.map { it.track.id }.toSet() }
     var creating by remember { mutableStateOf(false) }
     Column {
-        Header("Playlists") {
+        Header("Playlists", subtitle = if (playlists.size == 1) "1 playlist" else "${playlists.size} playlists") {
             IconButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, "New playlist") }
         }
         if (playlists.isEmpty()) {
-            Empty("No playlists yet. Tap + to make one, or download a YouTube playlist.")
+            EmptyState("No playlists yet", "Tap + to make one, or download a YouTube playlist.")
         } else {
             LazyColumn {
                 items(playlists, key = { it.id }) { p ->
                     val n = p.trackIds.count { it in live }
                     ListItem(
                         modifier = Modifier.clickable { onOpen(p.id) },
-                        leadingContent = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) },
+                        leadingContent = {
+                            Box(
+                                Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) }
+                        },
                         headlineContent = { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(if (n == 1) "1 song" else "$n songs") },
                         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
@@ -723,7 +811,7 @@ private fun PlaylistsScreen(app: SongsGateApp, onOpen: (String) -> Unit) {
         }
     }
     if (creating) {
-        NameDialog("New playlist", "", onSave = { onOpen(app.library.createPlaylist(it).id) }, onDismiss = { creating = false })
+        NameDialog("New playlist", "", "Create", onSave = { onOpen(app.library.createPlaylist(it).id) }, onDismiss = { creating = false })
     }
 }
 
@@ -765,6 +853,7 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
     // Selected positions in the playlist (a song can be in it twice).
     var selected by remember { mutableStateOf(setOf<Int>()) }
     var addFor by remember { mutableStateOf<List<String>?>(null) }
+    var deleteFor by remember { mutableStateOf<List<TrackRow>?>(null) }
     val selecting = selected.isNotEmpty()
     // Positions shift when the playlist changes, so start over.
     LaunchedEffect(p.trackIds) { selected = emptySet() }
@@ -793,15 +882,14 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
                 IconButton(onClick = { app.library.removeFromPlaylist(id, selected); selected = emptySet() }) {
                     Icon(Icons.Filled.PlaylistRemove, "Remove selected from this playlist")
                 }
+                IconButton(onClick = { deleteFor = chosen }) { Icon(Icons.Filled.Delete, "Delete selected") }
             }
-        } else Header(p.name, back = back) {
+        } else Header(p.name, back = back, subtitle = countText(shown.size, rows.size, filter.isActive || query.isNotBlank()), stacked = true) {
+            PlayAllButton(listed.isNotEmpty()) { app.player.playAll(listed.map { it.second }) }
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }, enabled = rows.isNotEmpty()) {
-                Icon(Icons.Filled.Search, "Search")
+                Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, if (searching) "Close search" else "Search")
             }
             FilterButton(filter.isActive, enabled = rows.isNotEmpty()) { filtering = true }
-            IconButton(onClick = { app.player.playAll(listed.map { it.second }) }, enabled = listed.isNotEmpty()) {
-                Icon(Icons.Filled.PlayArrow, "Play all")
-            }
             Box {
                 IconButton(onClick = { sorting = true }, enabled = rows.size > 1) {
                     Icon(Icons.AutoMirrored.Filled.Sort, "Sort playlist")
@@ -838,7 +926,7 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
         }
         if (filter.isActive) FilteredBar(listed.size, rows.size) { app.library.setFilter(SongFilter.playlistKey(id), filter.cleared()) }
         if (rows.isEmpty()) {
-            Empty("This playlist is empty. In the library, use ⋮ → Add to playlist, or long-press to select several songs.")
+            EmptyState("This playlist is empty", "In the library, use ⋮ → Add to playlist, or long-press to select several songs.")
         } else if (shown.isEmpty()) {
             Empty(if (listed.isEmpty()) "No songs match the filters." else "No matches.")
         } else {
@@ -868,17 +956,22 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
                         modifier = Modifier.zIndex(if (drag.from == i) 1f else 0f)
                             .graphicsLayer { translationY = drag.offsetOf(i) },
                     ) { close ->
-                        DropdownMenuItem(text = { Text("Select") }, onClick = { toggle(k); close() })
+                        DropdownMenuItem(text = { Text("Play") }, enabled = r.path != null, onClick = {
+                            app.player.play(listed.map { it.second }, j); close()
+                        })
                         QueueMenuItems { close(); queueSongs(ctx, app, listOf(r), it) }
+                        DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { addFor = listOf(r.track.id); close() })
+                        DropdownMenuItem(text = { Text("Remove from this playlist") }, onClick = {
+                            app.library.removeFromPlaylist(id, setOf(k)); close()
+                        })
                         DropdownMenuItem(text = { Text("Move to top") }, enabled = k > 0, onClick = {
                             app.library.movePlaylistItem(id, k, 0); close()
                         })
                         DropdownMenuItem(text = { Text("Move to bottom") }, enabled = k < p.trackIds.lastIndex, onClick = {
                             app.library.movePlaylistItem(id, k, Int.MAX_VALUE); close()
                         })
-                        DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = {
-                            app.library.removeFromPlaylist(id, setOf(k)); close()
-                        })
+                        DropdownMenuItem(text = { Text("Select") }, onClick = { toggle(k); close() })
+                        DropdownMenuItem(text = { Text("Delete from library") }, onClick = { deleteFor = listOf(r); close() })
                     }
                 }
             }
@@ -890,7 +983,8 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
         }
     }
     addFor?.let { ids -> AddToPlaylistDialog(app, ids, exclude = id) { added -> addFor = null; if (added) selected = emptySet() } }
-    if (renaming) NameDialog("Rename playlist", p.name, onSave = { app.library.renamePlaylist(id, it) }, onDismiss = { renaming = false })
+    deleteFor?.let { list -> DeleteSongsDialog(app, list, onDeleted = { selected = emptySet() }, onDismiss = { deleteFor = null }) }
+    if (renaming) NameDialog("Rename playlist", p.name, "Rename", onSave = { app.library.renamePlaylist(id, it) }, onDismiss = { renaming = false })
     if (deleting) {
         ConfirmDialog(
             "Delete playlist", "Delete \"${p.name}\"? The songs stay in your library. It is also deleted on your PC.",
@@ -918,16 +1012,16 @@ private fun SyncScreen(app: SongsGateApp) {
     val scope = rememberCoroutineScope()
     var unpairing by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Header("Sync")
+        Header("Sync & settings")
         if (ui.paired) {
-            Card(Modifier.fillMaxWidth().padding(16.dp)) {
+            OutlinedCard(Modifier.fillMaxWidth().padding(16.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Paired with ${ui.hubName}", style = MaterialTheme.typography.titleMedium)
                     Text("${ago(ui.lastSync)} · ${ui.hubAddress}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (ui.message.isNotEmpty()) Text(ui.message)
                     if (ui.running) LinearProgressIndicator(Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                        Button(onClick = { app.sync.syncNow() }, enabled = !ui.running) { Text("Sync now") }
+                        Button(onClick = { app.sync.syncNow() }, enabled = !ui.running, colors = inkButtonColors()) { Text("Sync now") }
                         OutlinedButton(onClick = { unpairing = true }) { Text("Unpair") }
                     }
                 }
@@ -942,8 +1036,9 @@ private fun SyncScreen(app: SongsGateApp) {
                 scope.launch { app.sync.pair(host, port, code) }
             }
         }
-        LibraryFolderCard(app)
+        AppearanceCard()
         DeviceNameCard(app)
+        LibraryFolderCard(app)
         AboutCard()
     }
     if (unpairing) {
@@ -965,7 +1060,7 @@ private fun PairCard(app: SongsGateApp, message: String, pair: (String, Int, Str
             if (address.isEmpty()) address = "${h.host}:${h.port}"
         }
     }
-    Card(Modifier.fillMaxWidth().padding(16.dp)) {
+    OutlinedCard(Modifier.fillMaxWidth().padding(16.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Pair with your PC", style = MaterialTheme.typography.titleMedium)
             Text(
@@ -1004,6 +1099,7 @@ private fun PairCard(app: SongsGateApp, message: String, pair: (String, Int, Str
             )
             if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.error)
             Button(
+                colors = inkButtonColors(),
                 enabled = address.isNotBlank() && code.length == 6,
                 onClick = {
                     val host = address.substringBeforeLast(':').takeIf { address.count { it == ':' } == 1 } ?: address
@@ -1016,11 +1112,41 @@ private fun PairCard(app: SongsGateApp, message: String, pair: (String, Int, Str
     }
 }
 
+/** Light, dark or following the phone; kept on this phone. */
+@Composable
+private fun AppearanceCard() {
+    val ctx = LocalContext.current
+    val mode = ThemeSetting.get(ctx)
+    OutlinedCard(Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Appearance", style = MaterialTheme.typography.titleMedium)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                val order = listOf(ThemeMode.Light, ThemeMode.Dark, ThemeMode.System)
+                order.forEachIndexed { i, m ->
+                    SegmentedButton(
+                        selected = mode == m, onClick = { ThemeSetting.set(ctx, m) },
+                        shape = SegmentedButtonDefaults.itemShape(i, order.size),
+                        icon = {},
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = MaterialTheme.colorScheme.onSurface,
+                            activeContentColor = MaterialTheme.colorScheme.surface,
+                        ),
+                    ) { Text(m.label) }
+                }
+            }
+            Text(
+                "System follows the phone's light or dark mode. Kept on this phone, not synced.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 @Composable
 private fun DeviceNameCard(app: SongsGateApp) {
     val ctx = LocalContext.current
     var name by rememberSaveable { mutableStateOf(app.sync.deviceName) }
-    Card(Modifier.fillMaxWidth().padding(16.dp)) {
+    OutlinedCard(Modifier.fillMaxWidth().padding(16.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("This phone", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name shown on the PC") }, modifier = Modifier.fillMaxWidth())
@@ -1035,10 +1161,11 @@ private fun AboutCard() {
     val version = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
     }
-    Card(Modifier.fillMaxWidth().padding(16.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("About", style = MaterialTheme.typography.titleMedium)
-            Text("Songs;Gate $version")
+    OutlinedCard(Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Wordmark(Modifier.height(34.dp))
+            Spacer(Modifier.height(4.dp))
+            Text("Version $version")
             TextButton(
                 onClick = {
                     val view = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(REPO_URL))
@@ -1076,7 +1203,7 @@ private fun Artwork(bytes: ByteArray?, fallback: TrackRow?, size: androidx.compo
 
 @Composable
 private fun MiniPlayer(np: NowPlaying, player: PlayerController, row: TrackRow?, onOpen: () -> Unit) {
-    Surface(tonalElevation = 3.dp, modifier = Modifier.clickable(onClick = onOpen)) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.clickable(onClick = onOpen)) {
         Column {
             LinearProgressIndicator(
                 progress = { if (np.durationMs > 0) np.positionMs.toFloat() / np.durationMs else 0f },
@@ -1167,7 +1294,12 @@ private fun PlayerPanel(np: NowPlaying, player: PlayerController, row: TrackRow?
                 Icon(Icons.Filled.Shuffle, "Shuffle", tint = if (np.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = { player.previous() }) { Icon(Icons.Filled.SkipPrevious, "Previous", Modifier.size(32.dp)) }
-            FilledIconButton(onClick = { player.toggle() }, modifier = Modifier.size(64.dp), colors = IconButtonDefaults.filledIconButtonColors()) {
+            FilledIconButton(
+                onClick = { player.toggle() }, modifier = Modifier.size(64.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface,
+                ),
+            ) {
                 Icon(if (np.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (np.isPlaying) "Pause" else "Play", Modifier.size(36.dp))
             }
             IconButton(onClick = { player.next() }) { Icon(Icons.Filled.SkipNext, "Next", Modifier.size(32.dp)) }

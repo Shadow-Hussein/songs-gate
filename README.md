@@ -5,6 +5,7 @@ An audio player for Windows and Android that keeps your songs and playlists the 
 - **Plays audio only.** Video files (mp4, mkv, webm, mov) play as sound; no video is ever shown.
 - **Syncs over your home Wi-Fi.** The PC app is the hub and the phone syncs with it directly. No cloud, no account.
 - **Full two-way mirror.** Every song file and playlist ends up on both devices. Deleting a song or playlist on one deletes it on the other. When the same playlist is changed on both, the later change wins.
+- **Looks and works the same on both.** The same sections, names, icons and player controls, in light or dark: a sidebar on the PC, a bar at the bottom on the phone.
 - **Downloads from YouTube.** Sign in to see what YouTube recommends for you, search by title (results show the thumbnail, channel, views and length) or paste a video or playlist link, then pick the file type and quality: M4A, MP3 or Opus audio, or MP4 or WebM video, each with its size. A playlist link also creates a matching playlist, and pasting it again later only fetches the new videos.
 
 | | Windows | Android |
@@ -12,11 +13,11 @@ An audio player for Windows and Android that keeps your songs and playlists the 
 | Code | [`windows/`](windows) — Rust, [Slint](https://slint.dev) UI | [`android/`](android) — Kotlin, Jetpack Compose |
 | Playback | Windows media player engine (media keys and the Windows media overlay work) | Media3 ExoPlayer (background play, notification and lock-screen controls) |
 | YouTube | `yt-dlp.exe`, fetched on first use | yt-dlp bundled by [youtubedl-android](https://github.com/JunkFood02/youtubedl-android) |
-| Library folder | `Music\SongsGate` (changeable in the app) | the app's own folder, or one you choose under **Sync** → **Library folder** |
+| Library folder | `Music\SongsGate` (changeable in the app) | the app's own folder, or one you choose under **Sync & settings** → **Library folder** |
 
 ## Screenshots
 
-The PC app: the library, a playlist with the play queue open, and pairing with a phone.
+The PC app: the library in the light theme, then a playlist with the play queue open and pairing with a phone in the dark theme.
 
 ![The library on Windows, with a song paused in the player bar](docs/screenshots/windows-library.png)
 
@@ -24,24 +25,26 @@ The PC app: the library, a playlist with the play queue open, and pairing with a
 
 ![Sync & settings on Windows, showing the pairing code and a connected phone](docs/screenshots/windows-sync.png)
 
-The phone app, after syncing with that PC: the same library and playlists, the player with **Up next**, and the sync screen.
+The phone app, after syncing with that PC: the same library and playlists, the player with **Up next**, and **Sync & settings**.
 
 <p>
   <img src="docs/screenshots/android-library.png" alt="The library on Android" width="24%">
   <img src="docs/screenshots/android-playlist.png" alt="A playlist on Android" width="24%">
   <img src="docs/screenshots/android-player.png" alt="The player on Android, with Up next below" width="24%">
-  <img src="docs/screenshots/android-sync.png" alt="The sync screen on Android, paired with the PC" width="24%">
+  <img src="docs/screenshots/android-sync.png" alt="Sync & settings on Android, paired with the PC" width="24%">
 </p>
 
 ## Using it
 
 1. Start Songs;Gate on the PC. The first time, Windows asks whether to let it through the firewall: allow it on **private** networks. Sync uses TCP port 52801.
-2. On the phone, open **Sync**. The PC should appear on its own when both are on the same Wi-Fi. If it doesn't, type the PC's IP address.
+2. On the phone, open **Sync & settings**. The PC should appear on its own when both are on the same Wi-Fi. If it doesn't, type the PC's IP address.
 3. Enter the 6-digit code shown on the PC under **Sync & settings**. The code changes every 5 minutes.
 
 After pairing, the phone syncs when the app opens, when you tap **Sync now** on either device, and every few hours while on Wi-Fi. While the app is open on the phone, changes made on either device sync within a few seconds; the PC shows the phone as **Connected** under **Sync & settings**. Add songs on either side with **Import** (the + button), by dropping files into the library folder (then **Rescan**, the circular arrow, on the PC), by sharing a link to the phone app, or from the YouTube page. On the phone, the phone icon in **Library** lists the songs and videos stored anywhere on the phone; tick the ones you want and they are copied into the library.
 
-The **About** section at the bottom of **Sync & settings** (PC) and the sync screen (phone) shows the installed version and links to this repository.
+Both apps have the same four sections, in the same order: **Library**, **Playlists**, **YouTube** and **Sync & settings** (in the sidebar on the PC, the bar at the bottom on the phone). **Sync & settings** holds, in order, pairing, **Appearance**, the device's name and library folder, and **About**, which shows the installed version and links to this repository.
+
+**Light and dark.** Under **Sync & settings** → **Appearance**, pick **Light**, **Dark** or **System** (the default, which follows the light or dark setting of Windows or Android and switches with it). The choice is kept on each device and isn't synced, so the PC and the phone can differ.
 
 Song lists show each song's cover art. Songs without any, such as YouTube downloads made on the phone, show the video's thumbnail instead, fetched once and kept.
 
@@ -51,13 +54,13 @@ Song lists show each song's cover art. Songs without any, such as YouTube downlo
 
 **Playlist order.** Open a playlist and drag a song by its handle (≡, on the left of each row) to another spot, as on YouTube: the other songs make room as it moves, and the list scrolls when you hold it at the top or bottom edge. **Move to top** and **Move to bottom** are in a song's menu (right-click on the PC, ⋮ on the phone). The sort button sorts the whole playlist by title, artist, album, date added or length, or to reverse it. The new order syncs to the other device.
 
-**Search.** The search button in the library and in an open playlist shows only the songs whose title, artist or album matches. In the library, playing a song then queues only the songs found. In a playlist, playing a song still queues the whole playlist from that song on, and **Play all** plays all of it. While a search is on, selecting all picks only the songs shown, and the drag handles are hidden, since songs between the ones shown are hidden too. Opening a playlist starts with the search empty. On the phone, **Rename** and **Delete playlist** are in the playlist's ⋮ menu.
+**Search.** The search button in the library and in an open playlist shows only the songs whose title, artist or album matches. In the library, playing a song then queues only the songs found. In a playlist, playing a song still queues the whole playlist from that song on, and **Play all** plays all of it. While a search is on, selecting all picks only the songs shown, and the drag handles are hidden, since songs between the ones shown are hidden too. Opening a playlist starts with the search empty. **Playlists** lists every playlist with its song count; **New playlist** is there and at the bottom of the PC's sidebar. **Rename** and **Delete playlist** are in an open playlist's ⋮ menu on both.
 
-**Filters and the library's order.** The filter button (a funnel on the PC, three lines on the phone) in the library and in an open playlist lets you tick artists, albums and file types (M4A, MP3, Opus…), each with how many songs it has, and **Only songs not on this PC** (or **this phone**) for songs whose file hasn't synced yet. A song shows when it matches a ticked artist, a ticked album and a ticked file type; a section with nothing ticked allows everything. Under the title, **Showing 3 of 40 songs** and **Clear filters** tell you a filter is on, and the filter button turns the accent color. Playing a song, or **Play all**, queues only the songs the filter leaves, also in a playlist, and the drag handles are hidden while a filter is on. The library and each playlist keep their own filter, and each device remembers its filters when the app is closed; filters aren't synced. The library can also be shown in another order, by title, artist, album, date added or length: on the PC with the sort button beside the filter button, on the phone under **Sort by** in the filter sheet. This only changes how the library looks; a playlist's order is still its own.
+**Filters and the library's order.** The filter button (three lines getting shorter) in the library and in an open playlist lets you tick artists, albums and file types (M4A, MP3, Opus…), each with how many songs it has, and **Only songs not on this PC** (or **this phone**) for songs whose file hasn't synced yet. A song shows when it matches a ticked artist, a ticked album and a ticked file type; a section with nothing ticked allows everything. Under the title, **Showing 3 of 40 songs** and **Clear filters** tell you a filter is on, and the filter button turns the accent color. Playing a song, or **Play all**, queues only the songs the filter leaves, also in a playlist, and the drag handles are hidden while a filter is on. The library and each playlist keep their own filter, and each device remembers its filters when the app is closed; filters aren't synced. The library can also be shown in another order, by title, artist, album, date added or length: on the PC with the sort button beside the filter button, on the phone under **Sort by** in the filter sheet. This only changes how the library looks; a playlist's order is still its own.
 
 To act on several songs at once, select them: on the PC, click, Ctrl+click or Shift+click rows (or tick the box that appears on hover, Ctrl+A selects all), and on the phone long-press a song, then tap others. Then play them, add them to a playlist (or a new one), remove them from a playlist, or delete them. On the PC, right-clicking a selected row acts on the whole selection.
 
-The phone keeps its library in the app's own folder until you choose another under **Sync** → **Library folder**. Choosing one asks for Android's "All files access", offers to move the songs you already have, and adds any songs and videos already in that folder. Unlike the app's own folder, a folder you choose is visible to other apps and survives uninstalling Songs;Gate.
+The phone keeps its library in the app's own folder until you choose another under **Sync & settings** → **Library folder**. Choosing one asks for Android's "All files access", offers to move the songs you already have, and adds any songs and videos already in that folder. Unlike the app's own folder, a folder you choose is visible to other apps and survives uninstalling Songs;Gate.
 
 If the phone says it failed to connect, or can't reach the PC, check that Windows Firewall lets Songs;Gate in on the network you're on: Wi-Fi set to **Private** needs the app allowed on private networks (Windows Security → Firewall & network protection → Allow an app through firewall). Allowing it only on public networks, a common slip at the first prompt, blocks the phone at home. A new version is a new `.exe`, so Windows may ask again; an inbound rule for TCP port 52801 (and UDP 5353 for finding the PC) avoids that.
 
@@ -73,7 +76,7 @@ Video files play as sound in Songs;Gate like any other video, and every format o
 
 MP3 and most video choices need [ffmpeg](https://ffmpeg.org) to convert or join video and sound. The Android app includes it. On Windows the app uses ffmpeg from the `PATH`, or downloads yt-dlp's build (about 90 MB) the first time you pick a choice that needs it; with ffmpeg, downloads also get tags and, for M4A, MP3 and MP4, cover art embedded.
 
-**Sign in to YouTube** (the red button at the top of the YouTube page) opens Google's sign-in page in the app: on Windows in a WebView2 window, on the phone in a full-screen page. Once you are signed in it closes by itself, and the YouTube page shows what YouTube recommends for you: under **Recommended for you** on the PC (the **For you** button brings it back after a search), and in the **For you** tab on the phone. Each video has a download button, like search results. Each device signs in on its own; the sign-in isn't synced. The app keeps only YouTube's cookies, in a file in its own data folder that yt-dlp reads, and **Sign out** deletes that file. Only the recommendations use the sign-in; searches and downloads don't. If YouTube ends the session, the app says so and asks you to sign in again. yt-dlp's authors warn that using an account's cookies with yt-dlp can get the account flagged.
+**Sign in to YouTube** (the red button at the top of the YouTube page) opens Google's sign-in page in the app: on Windows in a WebView2 window, on the phone in a full-screen page. Once you are signed in it closes by itself, and the YouTube page shows what YouTube recommends for you in the **For you** tab. The YouTube page has the same tabs on both: **For you** (only while signed in, with **Refresh** for new recommendations), **Results** for a search or link, and **Downloads** with what is downloading and what has finished. Each video has a download button, like search results. Each device signs in on its own; the sign-in isn't synced. The app keeps only YouTube's cookies, in a file in its own data folder that yt-dlp reads, and **Sign out** deletes that file. Only the recommendations use the sign-in; searches and downloads don't. If YouTube ends the session, the app says so and asks you to sign in again. yt-dlp's authors warn that using an account's cookies with yt-dlp can get the account flagged.
 
 ## Building
 
@@ -130,3 +133,5 @@ Two environment variables let the Windows app run beside your real library and t
 ## Licenses
 
 The Windows UI uses Slint under its Royalty-free License; the app's **About** section carries the required attribution. yt-dlp is released under the Unlicense, and youtubedl-android under GPL-3.0.
+
+Both apps bundle the [Charis SIL](https://software.sil.org/charis/) Bold font for headings, under the SIL Open Font License, and the Windows app bundles Google's [Material Icons](https://github.com/google/material-design-icons) font under the Apache License 2.0. Each licence is next to its font, in `windows/songsgate-app/ui/fonts/` and `android/app/src/main/assets/fonts/`. The logo, its SVGs and the scripts that make them are in [`design/logo`](design/logo).

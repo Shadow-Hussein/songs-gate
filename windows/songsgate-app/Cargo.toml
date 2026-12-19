@@ -13,7 +13,7 @@ serde_json = "1.0.157"
 slint = { version = "1.19.1", features = ["raw-window-handle-06"] }
 songsgate-core = { version = "0.1.0", path = "../songsgate-core" }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time", "fs"] }
-windows = { version = "0.101.0", features = ["Foundation", "Foundation_Collections", "Media", "Media_Core", "Media_Playback", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_System_Com", "Win32_System_Threading", "Win32_System_WinRT", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.101.0", features = ["Foundation", "Foundation_Collections", "Media", "Media_Core", "Media_Playback", "Storage", "Storage_Streams", "UI", "UI_ViewManagement", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Threading", "Win32_System_WinRT", "Win32_UI_WindowsAndMessaging"] }
 windows-core = "0.101"
 windows-future = "0.101"
 windows-time = "0.101"

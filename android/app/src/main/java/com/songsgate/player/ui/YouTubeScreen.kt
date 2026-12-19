@@ -126,7 +126,7 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
-                query, { query = it }, singleLine = true, placeholder = { Text("Search, or paste a link") },
+                query, { query = it }, singleLine = true, placeholder = { Text("Search YouTube, or paste a link") },
                 modifier = Modifier.weight(1f),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { submit() }),
@@ -140,15 +140,20 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         val tabs = if (signedIn) YtTab.entries else listOf(YtTab.Results, YtTab.Downloads)
         PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.padding(top = 4.dp)) {
             tabs.forEach { t ->
-                Tab(selected = tab == t, onClick = { tab = t }, text = {
-                    Text(
-                        when (t) {
-                            YtTab.ForYou -> "For you"
-                            YtTab.Results -> "Results"
-                            YtTab.Downloads -> if (items.isEmpty()) "Downloads" else "Downloads (${items.size})"
-                        },
-                    )
-                })
+                Tab(
+                    selected = tab == t, onClick = { tab = t },
+                    selectedContentColor = MaterialTheme.colorScheme.onSurface,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = {
+                        Text(
+                            when (t) {
+                                YtTab.ForYou -> "For you"
+                                YtTab.Results -> "Results"
+                                YtTab.Downloads -> if (items.isEmpty()) "Downloads" else "Downloads (${items.size})"
+                            },
+                        )
+                    },
+                )
             }
         }
         if (tab == YtTab.ForYou) {
@@ -172,7 +177,7 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         } else if (tab == YtTab.Results) {
             if (hits.isEmpty()) {
                 // Weighted so the yt-dlp and account bar below stays on screen.
-                Box(Modifier.weight(1f)) { Empty("Search for a song or paste a link. Pick a result to choose its file type and quality. Downloads sync to your PC.") }
+                Box(Modifier.weight(1f)) { Empty("Search for a song or paste a video or playlist link. Pick a result to choose its file type and quality. A playlist link also makes a playlist. Downloads sync to your PC.") }
             } else {
                 LazyColumn(Modifier.weight(1f)) {
                     items(hits, key = { it.id }) { h -> HitRow(h) { pickFor = PickFor(h.url, h.title) } }
@@ -253,7 +258,7 @@ private fun YtAccountButton(signedIn: Boolean, onSignIn: () -> Unit, onSignOut: 
                 Icon(Icons.Filled.PlayArrow, null, tint = YouTubeRed, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.width(8.dp))
-            Text("Sign in", fontWeight = FontWeight.Bold)
+            Text("Sign in to YouTube", fontWeight = FontWeight.Bold)
         }
     } else {
         Surface(
@@ -264,8 +269,9 @@ private fun YtAccountButton(signedIn: Boolean, onSignIn: () -> Unit, onSignOut: 
         ) {
             Row(Modifier.padding(start = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(YouTubeRed), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Person, "Signed in to YouTube", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Person, null, tint = Color.White, modifier = Modifier.size(18.dp))
                 }
+                Text("Signed in", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
                 TextButton(
                     onClick = onSignOut,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
