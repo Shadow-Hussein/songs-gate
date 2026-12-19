@@ -23,6 +23,9 @@ pub struct Load {
     pub artist: String,
     pub album: String,
     pub cover: Option<String>,
+    /// Where to start, and whether to wait paused there (used by Undo after clearing).
+    pub start_ms: i64,
+    pub paused: bool,
 }
 
 pub enum Cmd {
@@ -156,7 +159,9 @@ fn handle(player: &MediaPlayer, cmd: Cmd) -> windows_core::Result<()> {
     match cmd {
         Cmd::Load(l) => {
             load(player, &l)?;
-            player.Play()?;
+            if !l.paused {
+                player.Play()?;
+            }
         }
         Cmd::Pause => player.Pause()?,
         Cmd::Toggle => {
@@ -180,7 +185,11 @@ fn handle(player: &MediaPlayer, cmd: Cmd) -> windows_core::Result<()> {
 fn load(player: &MediaPlayer, l: &Load) -> windows_core::Result<()> {
     let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(l.path.as_str()))?.join()?;
     let source = MediaSource::CreateFromStorageFile(&file)?;
-    let item = MediaPlaybackItem::Create(&source)?;
+    let item = if l.start_ms > 0 {
+        MediaPlaybackItem::CreateWithStartTime(&source, TimeSpan::from_ticks(l.start_ms * 10_000))?
+    } else {
+        MediaPlaybackItem::Create(&source)?
+    };
     let props = item.GetDisplayProperties()?;
     props.SetType(MediaPlaybackType::Music)?;
     let music = props.MusicProperties()?;

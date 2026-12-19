@@ -176,6 +176,15 @@ class PlayerController(context: Context, scope: CoroutineScope) {
         c.removeMediaItems(0, cur)
     }
 
+    /** Stops and empties the whole queue, the playing song too. [undoClear] brings it back. */
+    fun clearAll() {
+        controller?.sendCustomCommand(SessionCommand(PlaybackService.CLEAR_ALL, Bundle.EMPTY), Bundle.EMPTY)
+    }
+
+    fun undoClear() {
+        controller?.sendCustomCommand(SessionCommand(PlaybackService.UNDO_CLEAR, Bundle.EMPTY), Bundle.EMPTY)
+    }
+
     /** Plays `rows` from `index`. Tracks whose file isn't here yet are left out. */
     fun play(rows: List<TrackRow>, index: Int) {
         val c = controller ?: return

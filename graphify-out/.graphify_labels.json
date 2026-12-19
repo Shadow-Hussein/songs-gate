@@ -1,5 +1,5 @@
 {
-  "0": ".delete_ids",
+  "0": "PlayerController",
   "1": "server.rs",
   "2": "Db",
   "3": "SyncClient",
@@ -10,14 +10,14 @@
   "8": "YouTube",
   "9": "ytdlp.rs",
   "10": "Screens.kt",
-  "11": "PlaybackService.kt",
+  "11": "PlaybackService",
   "12": "library.rs",
   "13": "What You Must Do When Invoked",
   "14": "Queue",
   "15": "Player",
   "16": "merge.rs",
   "17": "youtube.rs",
-  "18": "model.rs",
+  "18": "Thumbnail.kt",
   "19": "graphify reference: extra exports and benchmark",
   "20": "graphify reference: query, path, explain",
   "21": "Formats",
@@ -40,7 +40,7 @@
   "38": "App",
   "39": "post",
   "40": "art.rs",
-  "41": ".refresh_queue",
+  "41": ".ui",
   "42": "SortBy",
   "43": "sort.rs",
   "44": "MainActivity",
@@ -49,5 +49,8 @@
   "47": "SignIn",
   "48": ".toast",
   "49": "mdns.rs",
-  "50": ".yt_list"
+  "50": ".yt_list",
+  "51": "Row",
+  "52": "NowPlaying",
+  "53": "SignInDialog.kt"
 }

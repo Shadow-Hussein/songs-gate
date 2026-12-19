@@ -87,6 +87,10 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -156,11 +160,19 @@ fun AppRoot(app: SongsGateApp, sharedUrl: MutableState<String?>) {
     val np by app.player.state.collectAsStateWithLifecycle()
     val allTracks by app.library.tracks.collectAsStateWithLifecycle()
     val byId = remember(allTracks) { allTracks.associateBy { it.track.id } }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(sharedUrl.value) { if (sharedUrl.value != null) tab = 2 }
+    // Closed (Clear all, or the notification swiped away): nothing left to show. Playing something
+    // else leaves nothing to undo.
+    LaunchedEffect(np.trackId) {
+        if (np.trackId == null) nowPlayingOpen = false else snackbar.currentSnackbarData?.dismiss()
+    }
     BackHandler(enabled = tab == 1 && openPlaylist != null) { openPlaylist = null }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Column {
                 if (np.trackId != null) MiniPlayer(np, app.player, byId[np.trackId]) { nowPlayingOpen = true }
@@ -191,7 +203,18 @@ fun AppRoot(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         ModalBottomSheet(
             onDismissRequest = { nowPlayingOpen = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) { NowPlayingSheet(np, app.player, byId) }
+        ) {
+            NowPlayingSheet(np, app.player, byId) {
+                nowPlayingOpen = false
+                app.player.clearAll()
+                scope.launch {
+                    val r = snackbar.showSnackbar(
+                        "Cleared the queue and the playing song", actionLabel = "Undo", duration = SnackbarDuration.Long,
+                    )
+                    if (r == SnackbarResult.ActionPerformed) app.player.undoClear()
+                }
+            }
+        }
     }
 }
 
@@ -1037,7 +1060,7 @@ private fun MiniPlayer(np: NowPlaying, player: PlayerController, row: TrackRow?,
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NowPlayingSheet(np: NowPlaying, player: PlayerController, byId: Map<String, TrackRow>) {
+private fun NowPlayingSheet(np: NowPlaying, player: PlayerController, byId: Map<String, TrackRow>, onClearAll: () -> Unit) {
     val queue by player.queue.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -1055,6 +1078,7 @@ private fun NowPlayingSheet(np: NowPlaying, player: PlayerController, byId: Map<
                     count = queue.size,
                     onOpen = { scope.launch { list.animateScrollToItem(1) } },
                     onClear = { player.clearQueue() },
+                    onClearAll = onClearAll,
                 )
             }
             items(queue, key = { "${it.index}:${it.id}" }) { q ->
@@ -1116,7 +1140,7 @@ private fun PlayerPanel(np: NowPlaying, player: PlayerController, row: TrackRow?
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UpNextBar(count: Int, onOpen: () -> Unit, onClear: () -> Unit) {
+private fun UpNextBar(count: Int, onOpen: () -> Unit, onClear: () -> Unit, onClearAll: () -> Unit) {
     // Opaque, so the songs scrolling under it stay hidden.
     Surface(color = BottomSheetDefaults.ContainerColor, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         Column {
@@ -1138,6 +1162,8 @@ private fun UpNextBar(count: Int, onOpen: () -> Unit, onClear: () -> Unit) {
                     Spacer(Modifier.width(6.dp))
                     Text("Clear")
                 }
+                // Also stops and removes the playing song, closing the player.
+                TextButton(onClick = onClearAll) { Text("Clear all") }
             }
         }
     }

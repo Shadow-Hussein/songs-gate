@@ -21,7 +21,7 @@ impl Repeat {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Queue {
     ids: Vec<String>,
     order: Vec<usize>,
@@ -104,6 +104,13 @@ impl Queue {
         let cur = self.current().map(str::to_string);
         self.ids = cur.into_iter().collect();
         self.order = (0..self.ids.len()).collect();
+        self.pos = 0;
+    }
+
+    /// Empties the queue, the current song too. Shuffle and repeat stay as they are.
+    pub fn clear_all(&mut self) {
+        self.ids.clear();
+        self.order.clear();
         self.pos = 0;
     }
 
@@ -205,6 +212,23 @@ mod tests {
 
     fn ids(n: usize) -> Vec<String> {
         (0..n).map(|i| i.to_string()).collect()
+    }
+
+    #[test]
+    fn clear_all_empties_the_queue() {
+        let mut q = Queue { shuffle: true, repeat: Repeat::All, ..Queue::default() };
+        q.set(ids(3), 1);
+        let saved = q.clone();
+        q.clear_all();
+        assert_eq!(q.current(), None);
+        assert_eq!(q.len(), 0);
+        assert_eq!(q.next(false), None);
+        assert!(q.shuffle);
+        assert_eq!(q.repeat, Repeat::All);
+        // Undo puts the saved copy back.
+        q = saved;
+        assert_eq!(q.current(), Some("1"));
+        assert_eq!(q.len(), 3);
     }
 
     #[test]

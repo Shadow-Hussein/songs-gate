@@ -541,6 +541,8 @@ export component AppWindow inherits Window {
     in property <bool> queue-has-now;
     in property <[TrackItem]> queue-next;
     in property <string> toast;
+    // A link at the end of the message, such as "Undo".
+    in property <string> toast-action;
 
     in property <string> np-title: "Nothing playing";
     in property <string> np-artist;
@@ -597,6 +599,8 @@ export component AppWindow inherits Window {
     callback queue-play(int);
     callback queue-remove(int);
     callback queue-clear();
+    callback queue-clear-all();
+    callback toast-act();
     callback search-changed(string);
     callback show-library();
     callback show-playlist(string);
@@ -1478,6 +1482,11 @@ export component AppWindow inherits Window {
                                 enabled: root.queue-next.length > 0;
                                 clicked => { root.queue-clear(); }
                             }
+                            Button {
+                                text: "Clear all";
+                                enabled: root.queue-has-now;
+                                clicked => { root.queue-clear-all(); }
+                            }
                             IconButton {
                                 icon: "\u{E711}";
                                 icon-size: 12px;
@@ -1529,11 +1538,30 @@ export component AppWindow inherits Window {
             if root.toast != "": Rectangle {
                 height: 30px;
                 background: Theme.card;
-                Text {
-                    text: root.toast;
-                    color: Theme.text;
-                    overflow: elide;
-                    font-size: 12px;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 16px;
+                    Text {
+                        text: root.toast;
+                        color: Theme.text;
+                        overflow: elide;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                    if root.toast-action != "": Text {
+                        text: root.toast-action;
+                        color: act.has-hover ? Theme.text : Theme.accent;
+                        font-size: 12px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        accessible-role: button;
+                        accessible-label: root.toast-action;
+                        accessible-action-default => { root.toast-act(); }
+                        act := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toast-act(); }
+                        }
+                    }
                 }
             }
 

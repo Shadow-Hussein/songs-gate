@@ -34,6 +34,17 @@ class PlaybackService : MediaSessionService() {
     /** Set when a controller sends a new list, so the shuffle order is redrawn once the player has it. */
     private var newQueue = false
 
+    /** What "Clear all" took away, kept until something else plays so Undo can bring it back. */
+    private var cleared: Cleared? = null
+
+    private class Cleared(
+        val items: List<MediaItem>,
+        val order: IntArray,
+        val index: Int,
+        val positionMs: Long,
+        val playing: Boolean,
+    )
+
     override fun onCreate() {
         super.onCreate()
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -109,7 +120,9 @@ class PlaybackService : MediaSessionService() {
                 ): MediaSession.ConnectionResult = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(
                         MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                            .add(SessionCommand(ENQUEUE, Bundle.EMPTY)).build(),
+                            .add(SessionCommand(ENQUEUE, Bundle.EMPTY))
+                            .add(SessionCommand(CLEAR_ALL, Bundle.EMPTY))
+                            .add(SessionCommand(UNDO_CLEAR, Bundle.EMPTY)).build(),
                     )
                     .build()
 
@@ -119,11 +132,24 @@ class PlaybackService : MediaSessionService() {
                     customCommand: SessionCommand,
                     args: Bundle,
                 ): ListenableFuture<SessionResult> {
-                    if (customCommand.customAction != ENQUEUE) {
-                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+                    when (customCommand.customAction) {
+                        ENQUEUE -> enqueue(player, Enqueue.items(args), args.getBoolean(Enqueue.NEXT))
+                        CLEAR_ALL -> clearAll(player, keep = true)
+                        UNDO_CLEAR -> undoClear(player)
+                        else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
                     }
-                    enqueue(player, Enqueue.items(args), args.getBoolean(Enqueue.NEXT))
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+
+                // Swiping away the paused player (the notification, or the media controls in quick
+                // settings) sends a stop; so can a headset. It closes the player, as in most music apps.
+                // The app itself never sends stop. Nothing is kept for Undo: the app isn't on screen.
+                override fun onPlayerInteractionFinished(
+                    session: MediaSession,
+                    controllerInfo: MediaSession.ControllerInfo,
+                    playerCommands: Player.Commands,
+                ) {
+                    if (playerCommands.contains(Player.COMMAND_STOP)) clearAll(player, keep = false)
                 }
 
                 override fun onSetMediaItems(
@@ -134,6 +160,7 @@ class PlaybackService : MediaSessionService() {
                     startPositionMs: Long,
                 ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
                     newQueue = true
+                    cleared = null
                     return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
                 }
 
@@ -155,6 +182,7 @@ class PlaybackService : MediaSessionService() {
      */
     private fun enqueue(player: ExoPlayer, items: List<MediaItem>, next: Boolean) {
         if (items.isEmpty()) return
+        cleared = null
         if (player.mediaItemCount == 0) {
             player.setMediaItems(items)
             if (player.shuffleModeEnabled) shuffleFromCurrent(player)
@@ -162,6 +190,16 @@ class PlaybackService : MediaSessionService() {
             player.play()
             return
         }
+        val order = shuffleOrder(player)
+        val cur = player.currentMediaItemIndex
+        val at = if (next) cur + 1 else player.mediaItemCount
+        player.addMediaItems(at, items)
+        val newOrder = ShuffleOrders.inserted(order, cur, at, items.size, next)
+        player.setShuffleOrder(DefaultShuffleOrder(newOrder, System.nanoTime()))
+    }
+
+    /** The player's list in shuffled play order, as indexes. */
+    private fun shuffleOrder(player: ExoPlayer): IntArray {
         val t = player.currentTimeline
         val order = mutableListOf<Int>()
         var i = t.getFirstWindowIndex(true)
@@ -169,11 +207,32 @@ class PlaybackService : MediaSessionService() {
             order += i
             i = t.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true)
         }
-        val cur = player.currentMediaItemIndex
-        val at = if (next) cur + 1 else player.mediaItemCount
-        player.addMediaItems(at, items)
-        val newOrder = ShuffleOrders.inserted(order.toIntArray(), cur, at, items.size, next)
-        player.setShuffleOrder(DefaultShuffleOrder(newOrder, System.nanoTime()))
+        return order.toIntArray()
+    }
+
+    /** Stops and empties the list, the playing song too, which also takes the notification away. */
+    private fun clearAll(player: ExoPlayer, keep: Boolean) {
+        val count = player.mediaItemCount
+        cleared = if (keep && count > 0) Cleared(
+            items = (0 until count).map { player.getMediaItemAt(it) },
+            order = shuffleOrder(player),
+            index = player.currentMediaItemIndex,
+            positionMs = player.currentPosition,
+            playing = player.playWhenReady,
+        ) else null
+        player.stop()
+        player.clearMediaItems()
+    }
+
+    /** Puts back what [clearAll] took away: the list, its shuffle order, the song and where it was. */
+    private fun undoClear(player: ExoPlayer) {
+        val c = cleared ?: return
+        cleared = null
+        player.setMediaItems(c.items, c.index, c.positionMs)
+        // After setMediaItems, which draws a new shuffle order of its own.
+        player.setShuffleOrder(DefaultShuffleOrder(c.order, System.nanoTime()))
+        player.prepare()
+        player.playWhenReady = c.playing
     }
 
     /** The current song first, then every other song once in a new random order. */
@@ -205,5 +264,7 @@ class PlaybackService : MediaSessionService() {
         private const val KEY_SHUFFLE = "shuffle"
         private const val KEY_REPEAT = "repeat"
         const val ENQUEUE = "com.songsgate.player.ENQUEUE"
+        const val CLEAR_ALL = "com.songsgate.player.CLEAR_ALL"
+        const val UNDO_CLEAR = "com.songsgate.player.UNDO_CLEAR"
     }
 }

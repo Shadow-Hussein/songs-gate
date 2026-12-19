@@ -74,6 +74,13 @@ enum Listing {
 /// Runs when the user confirms a question.
 type OnYes = Box<dyn FnOnce(&App)>;
 
+struct Cleared {
+    queue: Queue,
+    id: String,
+    position_ms: i64,
+    playing: bool,
+}
+
 #[derive(Default)]
 struct State {
     /// Track ids of the rows on screen, in order.
@@ -90,6 +97,8 @@ struct State {
     ticks: u64,
     queue: Queue,
     now: Option<String>,
+    /// What "Clear all" took away, while its Undo is on screen.
+    undo: Option<Cleared>,
     seen: (u64, u64, u64, u64),
     duration_ms: i64,
     position_ms: i64,
@@ -312,6 +321,8 @@ fn wire(ui: &AppWindow) {
             a.refresh_queue();
         })
     });
+    ui.on_queue_clear_all(|| with_app(|a| a.clear_all()));
+    ui.on_toast_act(|| with_app(|a| a.undo_clear()));
     ui.on_search_changed(|_| with_app(|a| a.refresh_view()));
     ui.on_show_library(|| with_app(|a| a.show_library()));
     ui.on_show_playlist(|id| with_app(|a| a.show_playlist(&id)));
@@ -406,8 +417,27 @@ impl App {
     }
 
     fn toast(&self, msg: impl Into<String>) {
-        self.ui().set_toast(msg.into().into());
-        self.state.borrow_mut().toast_until = now_ms() + 5000;
+        self.toast_with(msg, "");
+    }
+
+    /// A message with a link such as "Undo". A newer message replaces it, and the Undo with it.
+    fn toast_with(&self, msg: impl Into<String>, action: &str) {
+        let ui = self.ui();
+        ui.set_toast(msg.into().into());
+        ui.set_toast_action(action.into());
+        let mut st = self.state.borrow_mut();
+        // Longer with a link, so there's time to reach it.
+        st.toast_until = now_ms() + if action.is_empty() { 5000 } else { 10_000 };
+        st.undo = None;
+    }
+
+    fn hide_toast(&self) {
+        let ui = self.ui();
+        ui.set_toast("".into());
+        ui.set_toast_action("".into());
+        let mut st = self.state.borrow_mut();
+        st.toast_until = 0;
+        st.undo = None;
     }
 
     // ---------- server ----------
@@ -662,6 +692,51 @@ impl App {
         self.want_thumbs(current.into_iter().chain(next.iter().map(|(_, r)| *r)));
     }
 
+    /// Stops the music and empties the whole queue, the playing song too.
+    fn clear_all(&self) {
+        let Some(id) = self.state.borrow().now.clone() else { return };
+        let playing = self.player.status().playing;
+        let queue = {
+            let mut st = self.state.borrow_mut();
+            let q = st.queue.clone();
+            st.queue.clear_all();
+            q
+        };
+        let position_ms = self.state.borrow().position_ms;
+        self.stop_now();
+        self.refresh_queue();
+        self.toast_with("Cleared the queue and the playing song.", "Undo");
+        self.state.borrow_mut().undo = Some(Cleared { queue, id, position_ms, playing });
+    }
+
+    /// Brings back what "Clear all" took away: the queue, the song and where it was, playing or paused.
+    fn undo_clear(&self) {
+        let Some(c) = self.state.borrow_mut().undo.take() else { return };
+        self.hide_toast();
+        let (shuffle, repeat) = (c.queue.shuffle, c.queue.repeat);
+        self.state.borrow_mut().queue = c.queue;
+        let ui = self.ui();
+        ui.set_shuffle(shuffle);
+        ui.set_repeat_mode(repeat.as_int());
+        if !self.play_id_from(&c.id, c.position_ms, !c.playing) {
+            self.refresh_queue();
+        }
+    }
+
+    /// Stops playback and shows the player as it is before anything plays.
+    fn stop_now(&self) {
+        self.player.send(Cmd::Stop);
+        self.state.borrow_mut().now = None;
+        let ui = self.ui();
+        ui.set_np_title("Nothing playing".into());
+        ui.set_np_artist("".into());
+        ui.set_np_has_cover(false);
+        ui.set_position(0.0);
+        ui.set_pos_text("0:00".into());
+        ui.set_dur_text("0:00".into());
+        self.mark_playing();
+    }
+
     fn queue_play(&self, row: usize) {
         let Some(at) = self.state.borrow().queue_rows.get(row).copied() else { return };
         if self.state.borrow_mut().queue.jump(at).is_some() {
@@ -877,6 +952,14 @@ impl App {
     }
 
     fn play_id(&self, id: &str) -> bool {
+        self.play_id_from(id, 0, false)
+    }
+
+    fn play_id_from(&self, id: &str, start_ms: i64, paused: bool) -> bool {
+        // Playing something else leaves nothing to undo.
+        if self.state.borrow().undo.is_some() {
+            self.hide_toast();
+        }
         let Some(row) = self.db.lock().unwrap().track(id).ok().flatten() else { return false };
         let Some(path) = row.path.clone().filter(|p| Path::new(p).exists()) else { return false };
         let cover = self.cover_for(id, Path::new(&path));
@@ -886,6 +969,8 @@ impl App {
             artist: row.track.artist.clone(),
             album: row.track.album.clone(),
             cover: cover.as_ref().map(|c| c.to_string_lossy().to_string()),
+            start_ms,
+            paused,
         }));
         self.state.borrow_mut().now = Some(id.to_string());
         let ui = self.ui();
@@ -1024,8 +1109,7 @@ impl App {
         }
         let until = self.state.borrow().toast_until;
         if until != 0 && now_ms() > until {
-            self.state.borrow_mut().toast_until = 0;
-            ui.set_toast("".into());
+            self.hide_toast();
         }
     }
 
@@ -1264,12 +1348,7 @@ impl App {
     fn delete_ids(&self, ids: Vec<String>) {
         let playing = self.state.borrow().now.clone();
         if playing.as_ref().is_some_and(|id| ids.contains(id)) {
-            self.player.send(Cmd::Stop);
-            self.state.borrow_mut().now = None;
-            let ui = self.ui();
-            ui.set_np_title("Nothing playing".into());
-            ui.set_np_artist("".into());
-            ui.set_np_has_cover(false);
+            self.stop_now();
         }
         let mut paths = vec![];
         let mut failed = None;
