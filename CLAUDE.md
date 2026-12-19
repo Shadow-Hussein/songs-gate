@@ -4,6 +4,7 @@ Songs;Gate is an audio player for Windows and Android that keeps songs and playl
 
 ## Git branches
 
+- Don't commit until the user says so. Leave changes uncommitted when a task is done, and commit only when asked.
 - Work directly on `main`. Commit to `main`, and don't create feature branches.
 - Use a different branch only when explicitly told to work in that branch.
 
