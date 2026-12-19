@@ -48,4 +48,14 @@ class PlaylistSortTest {
         assertEquals(0, ShuffleOrders.currentFirst(0, 0).size)
         assertEquals(listOf(0), ShuffleOrders.currentFirst(1, 3).toList())
     }
+
+    @Test
+    fun queuedSongsGoNextOrLast() {
+        // List 0..4 shuffled as 2,0,4,1,3 and playing 4; two songs go in after it at list index 5.
+        val order = intArrayOf(2, 0, 4, 1, 3)
+        assertEquals(listOf(2, 0, 4, 5, 6, 1, 3), ShuffleOrders.inserted(order, 4, 5, 2, next = true).toList())
+        assertEquals(listOf(2, 0, 4, 1, 3, 5, 6), ShuffleOrders.inserted(order, 4, 5, 2, next = false).toList())
+        // Put in the middle of the list: later indices move up.
+        assertEquals(listOf(3, 0, 1, 2, 5, 4), ShuffleOrders.inserted(intArrayOf(2, 0, 1, 4, 3), 1, 2, 1, next = true).toList())
+    }
 }

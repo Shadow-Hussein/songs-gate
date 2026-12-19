@@ -3,12 +3,14 @@ package com.songsgate.player.player
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.songsgate.player.data.TrackRow
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +31,51 @@ data class NowPlaying(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val artwork: ByteArray? = null,
 )
+
+/** A track as the player's list item; the URI also travels in requestMetadata, as controllers drop it. */
+internal fun trackItem(id: String, path: String, title: String, artist: String, album: String): MediaItem {
+    val uri = Uri.fromFile(File(path))
+    return MediaItem.Builder()
+        .setMediaId(id)
+        .setUri(uri)
+        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist.ifEmpty { null })
+                .setAlbumTitle(album.ifEmpty { null })
+                .build()
+        )
+        .build()
+}
+
+/** The songs of an "add to queue" command, sent to [PlaybackService] as plain arrays. */
+internal object Enqueue {
+    const val NEXT = "next"
+    private const val IDS = "ids"
+    private const val PATHS = "paths"
+    private const val TITLES = "titles"
+    private const val ARTISTS = "artists"
+    private const val ALBUMS = "albums"
+
+    fun args(rows: List<TrackRow>, next: Boolean) = Bundle().apply {
+        putBoolean(NEXT, next)
+        putStringArray(IDS, rows.map { it.track.id }.toTypedArray())
+        putStringArray(PATHS, rows.map { it.path!! }.toTypedArray())
+        putStringArray(TITLES, rows.map { it.track.title }.toTypedArray())
+        putStringArray(ARTISTS, rows.map { it.track.artist }.toTypedArray())
+        putStringArray(ALBUMS, rows.map { it.track.album }.toTypedArray())
+    }
+
+    fun items(b: Bundle): List<MediaItem> {
+        val ids = b.getStringArray(IDS) ?: return emptyList()
+        val paths = b.getStringArray(PATHS) ?: return emptyList()
+        val titles = b.getStringArray(TITLES) ?: return emptyList()
+        val artists = b.getStringArray(ARTISTS) ?: return emptyList()
+        val albums = b.getStringArray(ALBUMS) ?: return emptyList()
+        return ids.indices.map { trackItem(ids[it], paths[it], titles[it], artists[it], albums[it]) }
+    }
+}
 
 /** A song coming up. `index` is its place in the player's list, which shuffle plays out of order. */
 data class QueueItem(val index: Int, val id: String, val title: String, val artist: String)
@@ -135,24 +182,22 @@ class PlayerController(context: Context, scope: CoroutineScope) {
         val playable = rows.withIndex().filter { it.value.path?.let { p -> File(p).exists() } == true }
         if (playable.isEmpty()) return
         val start = playable.indexOfFirst { it.index >= index }.coerceAtLeast(0)
-        val items = playable.map { (_, r) ->
-            val uri = Uri.fromFile(File(r.path!!))
-            MediaItem.Builder()
-                .setMediaId(r.track.id)
-                .setUri(uri)
-                .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(r.track.title)
-                        .setArtist(r.track.artist.ifEmpty { null })
-                        .setAlbumTitle(r.track.album.ifEmpty { null })
-                        .build()
-                )
-                .build()
-        }
+        val items = playable.map { (_, r) -> trackItem(r.track.id, r.path!!, r.track.title, r.track.artist, r.track.album) }
         c.setMediaItems(items, start, 0)
         c.prepare()
         c.play()
+    }
+
+    /**
+     * Queues `rows` to play after the current song (`next`) or at the end of the queue; with
+     * nothing playing they start now. Returns how many were queued: songs not on this phone are left out.
+     */
+    fun enqueue(rows: List<TrackRow>, next: Boolean): Int {
+        val c = controller ?: return 0
+        val playable = rows.filter { it.path?.let { p -> File(p).exists() } == true }
+        if (playable.isEmpty()) return 0
+        c.sendCustomCommand(SessionCommand(PlaybackService.ENQUEUE, Bundle.EMPTY), Enqueue.args(playable, next))
+        return playable.size
     }
 
     /** Plays all of `rows`: from the top, or from a random song when shuffle is on (as on the PC). */

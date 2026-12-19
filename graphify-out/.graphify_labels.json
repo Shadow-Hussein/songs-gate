@@ -1,5 +1,5 @@
 {
-  "0": "wire",
+  "0": ".ui",
   "1": "server.rs",
   "2": "Db",
   "3": "SyncClient",
@@ -40,10 +40,13 @@
   "38": "App",
   "39": "post",
   "40": "art.rs",
-  "41": ".want_thumbs",
+  "41": ".refresh_queue",
   "42": "SortBy",
   "43": "sort.rs",
-  "46": ".refresh_all",
+  "44": "MainActivity",
+  "45": "lib.rs",
+  "46": "reveal_dialog",
   "47": "SignIn",
-  "48": ".toast"
+  "48": ".toast",
+  "49": "mdns.rs"
 }

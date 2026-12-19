@@ -329,6 +329,7 @@ fn wire(ui: &AppWindow) {
     ui.on_select_all(|| with_app(|a| a.select_all()));
     ui.on_clear_selection(|| with_app(|a| a.clear_selection()));
     ui.on_play_rows(|i| with_app(|a| a.play_rows(i)));
+    ui.on_queue_rows(|i, next| with_app(|a| a.queue_rows(i, next)));
     ui.on_add_rows_to_playlist(|i, p| with_app(|a| a.add_rows_to_playlist(i, &p)));
     ui.on_new_playlist_with(|i| with_app(|a| a.new_playlist_with(i)));
     ui.on_remove_rows(|i| with_app(|a| a.remove_rows(i)));
@@ -1214,6 +1215,28 @@ impl App {
         }
         self.state.borrow_mut().queue.set(ids, 0);
         self.play_current_or_skip();
+    }
+
+    /// Puts songs after the current one (`next`) or at the end of the queue. With nothing
+    /// playing they start now.
+    fn queue_rows(&self, row: i32, next: bool) {
+        let ids = self.target_ids(row);
+        if ids.is_empty() {
+            return;
+        }
+        let title = match ids.as_slice() {
+            [one] => self.db.lock().unwrap().track(one).ok().flatten().map(|r| format!("\"{}\"", r.track.title)),
+            _ => None,
+        }
+        .unwrap_or_else(|| songs(ids.len()));
+        if self.state.borrow().now.is_none() {
+            self.state.borrow_mut().queue.set(ids, 0);
+            self.play_current_or_skip();
+            return;
+        }
+        self.state.borrow_mut().queue.enqueue(ids, next);
+        self.refresh_queue();
+        self.toast(if next { format!("{title} will play next") } else { format!("Added {title} to the queue") });
     }
 
     fn delete_rows(&self, row: i32) {

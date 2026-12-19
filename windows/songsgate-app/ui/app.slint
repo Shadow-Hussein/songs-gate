@@ -579,6 +579,8 @@ export component AppWindow inherits Window {
     callback select-all();
     callback clear-selection();
     callback play-rows(int);
+    // Queues the row (or, with -1 or a selected row, the selection) next or at the end.
+    callback queue-rows(int, bool);
     callback add-rows-to-playlist(int, string);
     callback new-playlist-with(int);
     callback remove-rows(int);
@@ -860,6 +862,14 @@ export component AppWindow inherits Window {
                                             title: multi ? "Play \{root.selected-count} songs" : "Play";
                                             activated => { root.play-rows(i); }
                                         }
+                                        MenuItem {
+                                            title: "Play next";
+                                            activated => { root.queue-rows(i, true); }
+                                        }
+                                        MenuItem {
+                                            title: "Add to queue";
+                                            activated => { root.queue-rows(i, false); }
+                                        }
                                         Menu {
                                             title: multi ? "Add \{root.selected-count} songs to playlist" : "Add to playlist";
                                             MenuItem {
@@ -934,6 +944,14 @@ export component AppWindow inherits Window {
                                 Button {
                                     text: "Play";
                                     clicked => { root.play-rows(-1); }
+                                }
+                                Button {
+                                    text: "Play next";
+                                    clicked => { root.queue-rows(-1, true); }
+                                }
+                                Button {
+                                    text: "Add to queue";
+                                    clicked => { root.queue-rows(-1, false); }
                                 }
                                 add-menu := ContextMenuArea {
                                     width: 130px;

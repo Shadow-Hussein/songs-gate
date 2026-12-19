@@ -76,6 +76,29 @@ impl Queue {
         }
     }
 
+    /// Adds songs right after the current one (`next`) or at the end of the queue, keeping the
+    /// order of everything already queued, shuffled or not.
+    pub fn enqueue(&mut self, ids: Vec<String>, next: bool) {
+        let n = ids.len();
+        if n == 0 {
+            return;
+        }
+        if self.order.is_empty() {
+            self.set(ids, 0);
+            return;
+        }
+        // Where they go in the list, so turning shuffle off later still plays them in that place.
+        let k = if next { self.order[self.pos] + 1 } else { self.ids.len() };
+        self.ids.splice(k..k, ids);
+        for i in &mut self.order {
+            if *i >= k {
+                *i += n;
+            }
+        }
+        let at = if next { self.pos + 1 } else { self.order.len() };
+        self.order.splice(at..at, k..k + n);
+    }
+
     /// Empties the queue except for the current song, which plays to its end.
     pub fn clear(&mut self) {
         let cur = self.current().map(str::to_string);
@@ -224,6 +247,43 @@ mod tests {
         let mut empty = Queue::default();
         empty.clear();
         assert_eq!(empty.current(), None);
+    }
+
+    #[test]
+    fn enqueue_next_and_last() {
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let mut q = Queue::default();
+        q.enqueue(s(&["a"]), true);
+        assert_eq!(q.in_order(), (s(&["a"]), 0), "an empty queue just takes them");
+        q.set(ids(3), 1);
+        q.enqueue(s(&["x", "y"]), true);
+        q.enqueue(s(&["z"]), false);
+        assert_eq!(q.in_order(), (s(&["0", "1", "x", "y", "2", "z"]), 1));
+        assert_eq!(q.next(true).as_deref(), Some("x"));
+        q.enqueue(s(&["w"]), true);
+        assert_eq!(q.in_order().0, s(&["0", "1", "x", "w", "y", "2", "z"]));
+    }
+
+    #[test]
+    fn enqueue_while_shuffled() {
+        let mut q = Queue::default();
+        q.set(ids(6), 2);
+        q.set_shuffle(true);
+        q.jump(3);
+        let (before, pos) = q.in_order();
+        q.enqueue(vec!["n".into()], true);
+        q.enqueue(vec!["e".into()], false);
+        let mut expected = before.clone();
+        expected.insert(pos + 1, "n".into());
+        expected.push("e".into());
+        assert_eq!(q.in_order(), (expected, pos));
+        // Shuffle off: "n" follows the current song in the list too.
+        let cur = q.current().unwrap().to_string();
+        q.set_shuffle(false);
+        let (list, p) = q.in_order();
+        assert_eq!(list[p], cur);
+        assert_eq!(list[p + 1], "n");
+        assert_eq!(list.last().map(String::as_str), Some("e"));
     }
 
     #[test]

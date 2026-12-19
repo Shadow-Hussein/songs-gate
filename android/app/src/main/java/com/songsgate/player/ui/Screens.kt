@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
@@ -214,6 +215,39 @@ fun fmtMs(ms: Long): String {
 }
 
 internal fun toast(ctx: android.content.Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+
+/** Queues songs after the current one (`next`) or at the end, and says so. */
+private fun queueSongs(ctx: android.content.Context, app: SongsGateApp, rows: List<TrackRow>, next: Boolean) {
+    val n = app.player.enqueue(rows, next)
+    val what = if (n == 1 && rows.size == 1) "\"${rows[0].track.title}\"" else if (n == 1) "1 song" else "$n songs"
+    toast(
+        ctx,
+        when {
+            n == 0 -> if (rows.size == 1) "This song isn't on this phone yet" else "None of these songs are on this phone yet"
+            next -> "$what will play next"
+            else -> "Added $what to the queue"
+        },
+    )
+}
+
+/** The "Play next" and "Add to queue" entries of a song's menu. */
+@Composable
+private fun QueueMenuItems(onQueue: (next: Boolean) -> Unit) {
+    DropdownMenuItem(text = { Text("Play next") }, onClick = { onQueue(true) })
+    DropdownMenuItem(text = { Text("Add to queue") }, onClick = { onQueue(false) })
+}
+
+/** A selection bar button with "Play next" and "Add to queue". */
+@Composable
+private fun QueueButton(onQueue: (next: Boolean) -> Unit) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menuOpen = true }) { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, "Queue selected") }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            QueueMenuItems { menuOpen = false; onQueue(it) }
+        }
+    }
+}
 
 /**
  * One song. Long-press starts selecting; while selecting, a tap toggles the row instead of
@@ -436,6 +470,7 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
                 IconButton(onClick = { app.player.play(chosen, 0); selected = emptySet() }) {
                     Icon(Icons.Filled.PlayArrow, "Play selected")
                 }
+                QueueButton { queueSongs(ctx, app, chosen, it); selected = emptySet() }
                 IconButton(onClick = { addFor = chosen.map { it.track.id } }) {
                     Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add selected to playlist")
                 }
@@ -471,6 +506,7 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
                         onLongClick = { toggle(r.track.id) },
                     ) { close ->
                         DropdownMenuItem(text = { Text("Select") }, onClick = { toggle(r.track.id); close() })
+                        QueueMenuItems { close(); queueSongs(ctx, app, listOf(r), it) }
                         DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { addFor = listOf(r.track.id); close() })
                         DropdownMenuItem(
                             text = { Text("Delete from library") },
@@ -535,6 +571,7 @@ private fun PlaylistsScreen(app: SongsGateApp, onOpen: (String) -> Unit) {
 
 @Composable
 private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: () -> Unit) {
+    val ctx = LocalContext.current
     val playlists by app.library.playlists.collectAsStateWithLifecycle()
     val tracks by app.library.tracks.collectAsStateWithLifecycle()
     val p = playlists.firstOrNull { it.id == id }
@@ -586,6 +623,7 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
                 IconButton(onClick = { app.player.play(chosen, 0); selected = emptySet() }) {
                     Icon(Icons.Filled.PlayArrow, "Play selected")
                 }
+                QueueButton { queueSongs(ctx, app, chosen, it); selected = emptySet() }
                 IconButton(onClick = { addFor = chosen.map { it.track.id } }) {
                     Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add selected to another playlist")
                 }
@@ -650,6 +688,7 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
                         onLongClick = { toggle(k) },
                     ) { close ->
                         DropdownMenuItem(text = { Text("Select") }, onClick = { toggle(k); close() })
+                        QueueMenuItems { close(); queueSongs(ctx, app, listOf(r), it) }
                         // With a search on, a song swaps with the next one shown, as on the PC.
                         DropdownMenuItem(text = { Text("Move up") }, enabled = i > 0, onClick = {
                             app.library.swapPlaylistItems(id, k, shown[i - 1].value.first); close()
