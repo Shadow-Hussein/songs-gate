@@ -2,7 +2,7 @@
   "0": "wire",
   "1": "server.rs",
   "2": "Db",
-  "3": "SyncClientTest.kt",
+  "3": "SyncClient",
   "4": "CLAUDE.md",
   "5": "Library",
   "6": "SyncManager",
@@ -36,15 +36,16 @@
   "34": "settings.gradle.kts",
   "35": ".query",
   "36": "clock.rs",
-  "37": "SyncClient",
+  "37": "Account",
   "38": "App",
   "39": "post",
   "40": "art.rs",
-  "41": ".refresh_queue",
+  "41": ".want_thumbs",
   "42": "SortBy",
   "43": "sort.rs",
   "44": ".tick",
   "45": "lib.rs",
   "46": "reveal_dialog",
-  "47": ".yt_search"
+  "47": "SignIn",
+  "48": ".toast"
 }

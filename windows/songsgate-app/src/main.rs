@@ -2,6 +2,7 @@
 
 mod player;
 mod queue;
+mod signin;
 mod ytdlp;
 
 use std::cell::RefCell;
@@ -57,6 +58,10 @@ struct Paths {
     art: PathBuf,
     downloads: PathBuf,
     thumbs: PathBuf,
+    /// The YouTube sign-in, as a cookies file for yt-dlp.
+    cookies: PathBuf,
+    /// WebView2's own files for the sign-in page.
+    webview: PathBuf,
 }
 
 /// Runs when the user confirms a question.
@@ -125,6 +130,7 @@ struct App {
     downloads: Rc<VecModel<DownloadItem>>,
     results: Rc<VecModel<ResultItem>>,
     mdns: RefCell<Option<ServiceDaemon>>,
+    sign_in: RefCell<Option<signin::SignIn>>,
     state: RefCell<State>,
 }
 
@@ -185,6 +191,8 @@ fn main() -> anyhow::Result<()> {
         art: data.join("art"),
         downloads: data.join("downloads"),
         thumbs: data.join("thumbs"),
+        cookies: data.join("youtube-cookies.txt"),
+        webview: data.join("webview"),
     };
     std::fs::create_dir_all(&paths.covers)?;
     std::fs::create_dir_all(&paths.art)?;
@@ -220,6 +228,7 @@ fn main() -> anyhow::Result<()> {
     ui.set_volume(volume);
     ui.set_shuffle(shuffle);
     ui.set_repeat_mode(repeat.as_int());
+    ui.set_yt_signed_in(std::fs::read_to_string(&paths.cookies).is_ok_and(|t| youtube::signed_in(&t)));
 
     let player = Player::start();
     player.send(Cmd::Volume(volume as f64));
@@ -242,6 +251,7 @@ fn main() -> anyhow::Result<()> {
         downloads,
         results,
         mdns: RefCell::new(None),
+        sign_in: RefCell::new(None),
         state: RefCell::new(state),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
@@ -343,6 +353,8 @@ fn wire(ui: &AppWindow) {
         })
     });
     ui.on_update_ytdlp(|| with_app(|a| a.update_ytdlp()));
+    ui.on_yt_sign_in(|| with_app(|a| a.yt_sign_in()));
+    ui.on_yt_sign_out(|| with_app(|a| a.yt_sign_out()));
     ui.on_choose_library_folder(|| with_app(|a| a.choose_library_folder()));
     ui.on_open_library_folder(|| {
         with_app(|a| {
@@ -1384,6 +1396,74 @@ impl App {
                 a.load_ytdlp_version();
             });
         });
+    }
+
+    fn yt_sign_in(&self) {
+        if let Some(s) = self.sign_in.borrow().as_ref() {
+            let _ = s.window.show();
+            return;
+        }
+        match signin::SignIn::open(&self.paths.webview, || post(|a| drop(a.sign_in.borrow_mut().take()))) {
+            Ok(s) => {
+                *self.sign_in.borrow_mut() = Some(s);
+                self.attach_sign_in(0);
+            }
+            Err(e) => self.toast(format!("Couldn't open the sign-in page: {e}")),
+        }
+    }
+
+    /// Puts the page in the sign-in window, waiting for Windows to make the window first.
+    fn attach_sign_in(&self, tries: u32) {
+        // WebView2 runs the message loop while it starts, so the window is taken out of its cell
+        // meanwhile (as in `check_sign_in`).
+        let Some(mut s) = self.sign_in.borrow_mut().take() else { return };
+        match s.attach(|| post(|a| a.check_sign_in())) {
+            Ok(false) if tries < 100 => {
+                Timer::single_shot(Duration::from_millis(50), move || with_app(|a| a.attach_sign_in(tries + 1)));
+            }
+            Ok(true) => {}
+            r => {
+                let _ = s.window.hide();
+                let e = r.err().map_or("the window didn't open".to_string(), |e| e.to_string());
+                self.toast(format!("Couldn't open the sign-in page: {e}"));
+                return;
+            }
+        }
+        if !s.closed() {
+            *self.sign_in.borrow_mut() = Some(s);
+        }
+    }
+
+    /// Saves the sign-in once the page has reached YouTube signed in.
+    fn check_sign_in(&self) {
+        // Reading cookies runs the message loop, so take the window out first: a click handled
+        // meanwhile then can't find the cell borrowed.
+        let Some(s) = self.sign_in.borrow_mut().take() else { return };
+        let Some(file) = s.cookie_file() else {
+            if !s.closed() {
+                *self.sign_in.borrow_mut() = Some(s);
+            }
+            return;
+        };
+        let _ = s.window.hide();
+        drop(s);
+        match std::fs::write(&self.paths.cookies, file) {
+            Ok(()) => {
+                self.ui().set_yt_signed_in(true);
+                self.toast("Signed in to YouTube");
+            }
+            Err(e) => self.toast(format!("Couldn't save the sign-in: {e}")),
+        }
+    }
+
+    fn yt_sign_out(&self) {
+        match std::fs::remove_file(&self.paths.cookies) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => self.toast(format!("Couldn't sign out: {e}")),
+            _ => {
+                self.ui().set_yt_signed_in(false);
+                self.toast("Signed out of YouTube");
+            }
+        }
     }
 
     fn set_download(&self, index: usize, status: Option<String>, progress: Option<f32>) {

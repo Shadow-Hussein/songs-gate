@@ -71,6 +71,8 @@ Video files play as sound in Songs;Gate like any other video, and every format o
 
 MP3 and most video choices need [ffmpeg](https://ffmpeg.org) to convert or join video and sound. The Android app includes it. On Windows the app uses ffmpeg from the `PATH`, or downloads yt-dlp's build (about 90 MB) the first time you pick a choice that needs it; with ffmpeg, downloads also get tags and, for M4A, MP3 and MP4, cover art embedded.
 
+**Sign in to YouTube** (at the bottom of the YouTube page) opens Google's sign-in page in the app: on Windows in a WebView2 window, on the phone in a full-screen page. Once you are signed in it closes by itself and the YouTube page shows **Signed in**. Each device signs in on its own; the sign-in isn't synced. The app keeps only YouTube's cookies, in a file in its own data folder that yt-dlp can read, and **Sign out** deletes that file. Searches and downloads don't use the sign-in yet. yt-dlp's authors warn that using an account's cookies with yt-dlp can get the account flagged, so it is only used for features that need it.
+
 ## Building
 
 ### Windows

@@ -358,6 +358,33 @@ component TrackRow inherits Rectangle {
     }
 }
 
+// Google's sign-in page is drawn over this window by WebView2, below the header (the app sizes it to match).
+export component SignInWindow inherits Window {
+    title: "Sign in to YouTube - Songs;Gate";
+    icon: @image-url("../assets/icon.png");
+    width: 500px;
+    height: 720px;
+    background: Theme.bg;
+    default-font-family: "Segoe UI";
+    out property <length> header-height: 48px;
+    VerticalLayout {
+        Rectangle {
+            height: root.header-height;
+            background: Theme.panel;
+            Text {
+                x: 16px;
+                width: parent.width - 32px;
+                text: "Sign in with your Google account. This window closes by itself once you're signed in.";
+                color: Theme.muted;
+                font-size: 12px;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "Songs;Gate";
     icon: @image-url("../assets/icon.png");
@@ -412,6 +439,7 @@ export component AppWindow inherits Window {
     in property <[ChoiceItem]> picker-choices;
     in property <[DownloadItem]> downloads;
     in property <string> ytdlp-version;
+    in property <bool> yt-signed-in;
 
     in property <string> pair-code;
     in property <int> pair-seconds;
@@ -465,6 +493,8 @@ export component AppWindow inherits Window {
     callback yt-pick(int);
     callback yt-close-picker();
     callback update-ytdlp();
+    callback yt-sign-in();
+    callback yt-sign-out();
     callback choose-library-folder();
     callback open-library-folder();
     callback save-device-name(string);
@@ -1012,6 +1042,20 @@ export component AppWindow inherits Window {
                             Button {
                                 text: "Update yt-dlp";
                                 clicked => { root.update-ytdlp(); }
+                            }
+                            Rectangle { width: 4px; }
+                            if root.yt-signed-in: Text {
+                                text: "Signed in to YouTube";
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+                            if root.yt-signed-in: Button {
+                                text: "Sign out";
+                                clicked => { root.yt-sign-out(); }
+                            }
+                            if !root.yt-signed-in: Button {
+                                text: "Sign in to YouTube";
+                                clicked => { root.yt-sign-in(); }
                             }
                         }
                     }

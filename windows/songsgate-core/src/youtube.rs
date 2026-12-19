@@ -391,6 +391,63 @@ pub fn thumbnail_url(video_id: &str) -> String {
     format!("https://i.ytimg.com/vi/{video_id}/mqdefault.jpg")
 }
 
+/// Google's sign-in page, which goes on to YouTube once the user has signed in.
+pub const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3D%252F";
+
+/// The cookie yt-dlp checks to treat a cookies file as signed in, or one of its variants.
+const AUTH_COOKIES: [&str; 3] = ["SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID"];
+
+/// A cookie from the sign-in page, to be saved for yt-dlp.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WebCookie {
+    pub name: String,
+    pub value: String,
+    /// Without a leading dot.
+    pub domain: String,
+    pub path: String,
+    pub secure: bool,
+    /// Unix seconds; 0 for a cookie that lasts the session.
+    pub expires: i64,
+}
+
+/// The YouTube cookies as a Netscape cookies file, which yt-dlp reads with `--cookies`.
+pub fn cookie_file(cookies: &[WebCookie]) -> String {
+    let mut out = String::from("# Netscape HTTP Cookie File\n");
+    for c in cookies.iter().filter(|c| is_youtube_host(&c.domain)) {
+        // "__Host-" cookies belong to one host only; the rest cover every subdomain.
+        let (domain, subdomains) =
+            if c.name.starts_with("__Host-") { (c.domain.clone(), "FALSE") } else { (format!(".{}", c.domain), "TRUE") };
+        let path = if c.path.is_empty() { "/" } else { &c.path };
+        let secure = if c.secure { "TRUE" } else { "FALSE" };
+        out.push_str(&format!("{domain}\t{subdomains}\t{path}\t{secure}\t{}\t{}\t{}\n", c.expires.max(0), c.name, c.value));
+    }
+    out
+}
+
+/// Whether a cookies file holds a signed-in YouTube session.
+pub fn signed_in(cookie_file: &str) -> bool {
+    cookie_file.lines().any(|line| {
+        let line = line.strip_prefix("#HttpOnly_").unwrap_or(line);
+        let f: Vec<&str> = line.split('\t').collect();
+        f.len() == 7
+            && !line.starts_with('#')
+            && is_youtube_host(f[0].trim_start_matches('.'))
+            && AUTH_COOKIES.contains(&f[5])
+            && !f[6].trim().is_empty()
+    })
+}
+
+fn is_youtube_host(host: &str) -> bool {
+    host == "youtube.com" || host.ends_with(".youtube.com")
+}
+
+/// Whether the sign-in page has reached YouTube, where its cookies can be read.
+pub fn is_youtube_page(url: &str) -> bool {
+    let rest = url.strip_prefix("https://").unwrap_or("");
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    is_youtube_host(host)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -476,6 +533,34 @@ mod tests {
         assert!(p.iter().any(|c| c.ext == "mp3" && c.needs_ffmpeg));
         assert!(p.iter().any(|c| c.video && c.ext == "mp4"));
         assert!(p.iter().all(|c| c.size.is_none()));
+    }
+
+    #[test]
+    fn saves_sign_in_cookies_for_yt_dlp() {
+        let t = vectors();
+        let cookies: Vec<WebCookie> = t["cookies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| WebCookie {
+                name: s(c, "name").into(),
+                value: s(c, "value").into(),
+                domain: s(c, "domain").into(),
+                path: s(c, "path").into(),
+                secure: c["secure"].as_bool().unwrap(),
+                expires: c["expires"].as_i64().unwrap(),
+            })
+            .collect();
+        let file = cookie_file(&cookies);
+        assert_eq!(file, s(&t, "cookie_file"));
+        assert!(signed_in(&file));
+        for c in t["signed_in"].as_array().unwrap() {
+            assert_eq!(signed_in(s(c, "file")), c["signed_in"].as_bool().unwrap(), "{:?}", s(c, "file"));
+        }
+        for c in t["youtube_pages"].as_array().unwrap() {
+            let url = c[0].as_str().unwrap();
+            assert_eq!(is_youtube_page(url), c[1].as_bool().unwrap(), "{url}");
+        }
     }
 
     #[test]

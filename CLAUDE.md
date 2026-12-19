@@ -32,10 +32,10 @@ Before calling a change done, run what CI runs ([ci.yml](.github/workflows/ci.ym
 ## Layout
 
 - `docs/sync-protocol.md` is the single source of truth for sync. Both apps implement it; if code and the document disagree, fix one of them.
-- `docs/test-vectors/merge.json` holds merge and clock cases that both the Rust and the Kotlin tests run; `youtube.json` does the same for YouTube search results and format choices.
+- `docs/test-vectors/merge.json` holds merge and clock cases that both the Rust and the Kotlin tests run; `youtube.json` does the same for YouTube search results, format choices and the sign-in cookies file.
 - `windows/songsgate-core`: no UI. Database (`db.rs`, SQLite), clock (`clock.rs`), merge (`merge.rs`), library import and scan (`library.rs`), the sync hub's HTTP server (`server.rs`, axum), mDNS advertising (`mdns.rs`) and yt-dlp output parsing (`youtube.rs`). All unit tested.
-- `windows/songsgate-app`: the Slint UI (`ui/app.slint`), the app (`main.rs`), the player (`player.rs`, WinRT `MediaPlayer` on its own thread), the play queue (`queue.rs`) and yt-dlp and ffmpeg handling (`ytdlp.rs`).
-- `android/app/src/main/java/com/songsgate/player`: `data/` (SQLite, the library folder, the phone's media list), `sync/` (merge, sync client, NSD discovery, WorkManager job), `player/` (Media3 service and controller), `yt/` (youtubedl-android with its ffmpeg, format choices), `ui/` (Compose screens).
+- `windows/songsgate-app`: the Slint UI (`ui/app.slint`), the app (`main.rs`), the player (`player.rs`, WinRT `MediaPlayer` on its own thread), the play queue (`queue.rs`), yt-dlp and ffmpeg handling (`ytdlp.rs`) and the YouTube sign-in window (`signin.rs`, WebView2 through wry).
+- `android/app/src/main/java/com/songsgate/player`: `data/` (SQLite, the library folder, the phone's media list), `sync/` (merge, sync client, NSD discovery, WorkManager job), `player/` (Media3 service and controller), `yt/` (youtubedl-android with its ffmpeg, format choices, YouTube sign-in cookies in `Account.kt`), `ui/` (Compose screens).
 
 ## Architecture
 
@@ -87,6 +87,7 @@ Every Android release must be signed with the same key, or phones refuse the upd
 - On Android, a Media3 custom command can reach the session before a `setMediaItems` sent just ahead of it. `PlaybackService` therefore redraws the shuffle order (picked song first) when the new list lands in the player, flagged in `onSetMediaItems`, not from a command sent by `PlayerController`.
 - `if let Some(x) = f(&db.lock().unwrap())` keeps the lock for the whole block. Bind the result to a variable first, or locking again inside deadlocks.
 - In Slint, list rows inside a `ContextMenuArea` collapse unless the area has an explicit height.
+- A new Slint window has no native handle right after `show()`; the sign-in window retries attaching WebView2 on a timer until it does. WebView2 and reading its cookies run the message loop, so take the `SignIn` out of its `RefCell` first.
 - With a very long checkout path, the MSVC linker fails with LNK1104. Set `CARGO_TARGET_DIR` to a short folder.
 - If Gradle fails to connect to the Kotlin daemon, add `-Pkotlin.compiler.execution.strategy=in-process`.
 - `windows/target/` and Android `build/` folders are generated and gitignored. Don't edit or commit them.

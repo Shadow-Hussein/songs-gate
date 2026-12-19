@@ -1,5 +1,5 @@
 {
-  "_comment": "yt-dlp output and what both apps make of it: the format choices offered for a video, search results, display strings, and the video id in a downloaded file's name (null: none). Rust: songsgate-core/src/youtube.rs. Kotlin: yt/Formats.kt.",
+  "_comment": "yt-dlp output and what both apps make of it: the format choices offered for a video, search results, display strings, and the video id in a downloaded file's name (null: none), and the cookies file saved when signing in to YouTube. Rust: songsgate-core/src/youtube.rs. Kotlin: yt/Formats.kt.",
   "video": {
     "id": "dQw4w9WgXcQ",
     "title": "Song",
@@ -62,5 +62,33 @@
     {"file": "Song [dQw4w9WgXc!].mp3", "id": null},
     {"file": "Song.mp3", "id": null},
     {"file": "[dQw4w9WgXcQ] Song.mp3", "id": null}
+  ],
+  "cookies": [
+    {"name": "SAPISID", "value": "abc/def", "domain": "youtube.com", "path": "/", "secure": true, "expires": 1800000000},
+    {"name": "YSC", "value": "x1", "domain": "youtube.com", "path": "", "secure": true, "expires": 0},
+    {"name": "__Host-3PLSID", "value": "h1", "domain": "www.youtube.com", "path": "/", "secure": true, "expires": 1800000000},
+    {"name": "VISITOR_INFO1_LIVE", "value": "v1", "domain": "m.youtube.com", "path": "/", "secure": false, "expires": -1},
+    {"name": "SID", "value": "g1", "domain": "google.com", "path": "/", "secure": false, "expires": 1800000000},
+    {"name": "X", "value": "y", "domain": "notyoutube.com", "path": "/", "secure": false, "expires": 0}
+  ],
+  "cookie_file": "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t1800000000\tSAPISID\tabc/def\n.youtube.com\tTRUE\t/\tTRUE\t0\tYSC\tx1\nwww.youtube.com\tFALSE\t/\tTRUE\t1800000000\t__Host-3PLSID\th1\n.m.youtube.com\tTRUE\t/\tFALSE\t0\tVISITOR_INFO1_LIVE\tv1\n",
+  "signed_in": [
+    {"file": "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t1800000000\tSAPISID\tabc\n", "signed_in": true},
+    {"file": "#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t0\t__Secure-3PAPISID\tabc\r\n", "signed_in": true},
+    {"file": ".youtube.com\tTRUE\t/\tTRUE\t0\t__Secure-1PAPISID\tabc", "signed_in": true},
+    {"file": "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tYSC\tx1\n", "signed_in": false},
+    {"file": ".youtube.com\tTRUE\t/\tTRUE\t0\tSAPISID\t\n", "signed_in": false},
+    {"file": ".google.com\tTRUE\t/\tTRUE\t0\tSAPISID\tabc\n", "signed_in": false},
+    {"file": "# .youtube.com\tTRUE\t/\tTRUE\t0\tSAPISID\tabc\n", "signed_in": false},
+    {"file": "", "signed_in": false}
+  ],
+  "youtube_pages": [
+    ["https://www.youtube.com/", true],
+    ["https://m.youtube.com/?app=m", true],
+    ["https://youtube.com", true],
+    ["https://accounts.google.com/ServiceLogin?continue=https://www.youtube.com/", false],
+    ["https://www.youtube.com.evil.example/", false],
+    ["https://notyoutube.com/", false],
+    ["http://www.youtube.com/", false]
   ]
 }

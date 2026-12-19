@@ -1,6 +1,7 @@
 package com.songsgate.player.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,6 +68,8 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
     val items by app.youtube.items.collectAsStateWithLifecycle()
     val status by app.youtube.status.collectAsStateWithLifecycle()
     val version by app.youtube.version.collectAsStateWithLifecycle()
+    val signedIn by app.youtube.signedIn.collectAsStateWithLifecycle()
+    var signingIn by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var sub by rememberSaveable { mutableIntStateOf(0) }
     var pickFor by remember { mutableStateOf<PickFor?>(null) }
@@ -111,7 +114,8 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         }
         if (sub == 0) {
             if (hits.isEmpty()) {
-                Empty("Search for a song or paste a link. Pick a result to choose its file type and quality. Downloads sync to your PC.")
+                // Weighted so the yt-dlp and account bar below stays on screen.
+                Box(Modifier.weight(1f)) { Empty("Search for a song or paste a link. Pick a result to choose its file type and quality. Downloads sync to your PC.") }
             } else {
                 LazyColumn(Modifier.weight(1f)) {
                     items(hits, key = { it.id }) { h -> HitRow(h) { pickFor = PickFor(h.url, h.title) } }
@@ -119,7 +123,7 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
             }
         } else {
             if (items.isEmpty()) {
-                Empty("Nothing downloaded yet.")
+                Box(Modifier.weight(1f)) { Empty("Nothing downloaded yet.") }
             } else {
                 LazyColumn(Modifier.weight(1f)) {
                     items(items.asReversed(), key = { it.key }) { d ->
@@ -137,11 +141,20 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (version.isEmpty()) "yt-dlp" else "yt-dlp $version",
+                (if (version.isEmpty()) "yt-dlp" else "yt-dlp $version") + if (signedIn) " · Signed in" else "",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { app.youtube.update() }) { Text("Update yt-dlp") }
+            if (signedIn) {
+                TextButton(onClick = { app.youtube.signOut() }) { Text("Sign out") }
+            } else {
+                TextButton(onClick = { signingIn = true }) { Text("Sign in") }
+            }
         }
+    }
+
+    if (signingIn) {
+        SignInDialog(onCookies = { app.youtube.saveSignIn(it) }, onDismiss = { signingIn = false })
     }
 
     pickFor?.let { p ->

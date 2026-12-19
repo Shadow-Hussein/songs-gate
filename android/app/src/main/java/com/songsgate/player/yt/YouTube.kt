@@ -44,6 +44,25 @@ class YouTube(private val context: Context, private val library: Library, privat
     /** Bumped by each search, so late details for older results are dropped. */
     @Volatile private var searchGen = 0
 
+    /** The YouTube sign-in, as a cookies file for yt-dlp. */
+    private val cookies = File(context.filesDir, "youtube-cookies.txt")
+    private val _signedIn = MutableStateFlow(runCatching { Account.signedIn(cookies.readText()) }.getOrDefault(false))
+    val signedIn: StateFlow<Boolean> = _signedIn
+
+    /** Saves the sign-in page's YouTube cookies. False when they aren't a signed-in session yet. */
+    fun saveSignIn(cookieHeader: String?): Boolean {
+        val file = Account.cookieFile(Account.fromCookieHeader(cookieHeader, System.currentTimeMillis() / 1000))
+        if (!Account.signedIn(file)) return false
+        cookies.writeText(file)
+        _signedIn.value = true
+        return true
+    }
+
+    fun signOut() {
+        cookies.delete()
+        _signedIn.value = false
+    }
+
     private suspend fun ensureReady() = initLock.withLock {
         if (!ready) {
             YoutubeDL.getInstance().init(context)
