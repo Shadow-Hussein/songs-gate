@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreVert
@@ -132,6 +133,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.songsgate.player.SongsGateApp
+import com.songsgate.player.data.PlaylistSort
+import com.songsgate.player.data.SongFilter
 import com.songsgate.player.data.SortBy
 import com.songsgate.player.data.TrackRow
 import com.songsgate.player.player.NowPlaying
@@ -241,6 +244,17 @@ internal fun Header(title: String, back: (() -> Unit)? = null, actions: @Composa
 internal fun Empty(text: String) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** Opens a list's filter; tinted while the filter hides songs. */
+@Composable
+internal fun FilterButton(active: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(
+            Icons.Filled.FilterList, if (active) "Filter (on)" else "Filter",
+            tint = if (active) MaterialTheme.colorScheme.primary else androidx.compose.material3.LocalContentColor.current,
+        )
     }
 }
 
@@ -566,10 +580,19 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
     fun toggle(id: String) {
         selected = if (id in selected) selected - id else selected + id
     }
-    val shown = remember(rows, query) {
+    val filters by app.library.filters.collectAsStateWithLifecycle()
+    val filter = filters[SongFilter.LIBRARY_KEY] ?: SongFilter()
+    var filtering by rememberSaveable { mutableStateOf(false) }
+    // In the library's chosen order; playing a song queues the songs the filter leaves.
+    val sorted = remember(rows, filter.sortBy) {
+        val map = rows.associateBy { it.track.id }
+        PlaylistSort.sort(rows.map { it.track.id }, map.mapValues { it.value.track }, filter.sortBy).mapNotNull { map[it] }
+    }
+    val listed = remember(sorted, filter) { sorted.filter { filter.matches(it.track, it.path != null) } }
+    val shown = remember(listed, query) {
         val q = query.trim().lowercase()
-        if (q.isEmpty()) rows
-        else rows.filter { r -> listOf(r.track.title, r.track.artist, r.track.album).any { it.lowercase().contains(q) } }
+        if (q.isEmpty()) listed
+        else listed.filter { r -> listOf(r.track.title, r.track.artist, r.track.album).any { it.lowercase().contains(q) } }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
@@ -605,6 +628,7 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
             }
         } else Header("Library") {
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(Icons.Filled.Search, "Search") }
+            FilterButton(filter.isActive) { filtering = true }
             IconButton(onClick = { finding = true }) { Icon(Icons.Filled.PhoneAndroid, "Find songs and videos on this phone") }
             IconButton(onClick = { picker.launch(arrayOf("audio/*", "video/*")) }) { Icon(Icons.Filled.Add, "Import files") }
             IconButton(onClick = { app.player.playAll(shown) }, enabled = shown.isNotEmpty()) {
@@ -617,9 +641,11 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
+        if (filter.isActive) FilteredBar(listed.size, rows.size) { app.library.setFilter(SongFilter.LIBRARY_KEY, filter.cleared()) }
         if (shown.isEmpty()) {
             Empty(
                 if (rows.isEmpty()) "No songs yet. Tap + to import files, the phone icon to find songs and videos on this phone, download from YouTube, or pair with your PC in Sync."
+                else if (listed.isEmpty()) "No songs match the filters."
                 else "No matches."
             )
         } else {
@@ -643,6 +669,11 @@ private fun LibraryScreen(app: SongsGateApp, np: NowPlaying) {
                     }
                 }
             }
+        }
+    }
+    if (filtering) {
+        FilterSheet(filter, rows, library = true, onChange = { app.library.setFilter(SongFilter.LIBRARY_KEY, it) }) {
+            filtering = false
         }
     }
     addFor?.let { ids -> AddToPlaylistDialog(app, ids) { added -> addFor = null; if (added) selected = emptySet() } }
@@ -714,10 +745,15 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
     // Keyed by the playlist, so opening another one starts without a search, as on the PC.
     var query by rememberSaveable(id) { mutableStateOf("") }
     var searching by rememberSaveable(id) { mutableStateOf(false) }
-    // The rows the search leaves, with their index in `rows`: playing one still queues the whole playlist.
-    val shown = remember(rows, query) {
+    val filters by app.library.filters.collectAsStateWithLifecycle()
+    val filter = filters[SongFilter.playlistKey(id)] ?: SongFilter()
+    var filtering by rememberSaveable(id) { mutableStateOf(false) }
+    // What playing queues: the songs the filter leaves, in the playlist's order.
+    val listed = remember(rows, filter) { rows.filter { filter.matches(it.second.track, it.second.path != null) } }
+    // The rows the search leaves, with their index in `listed`: playing one still queues every listed song.
+    val shown = remember(listed, query) {
         val q = query.trim().lowercase()
-        rows.withIndex().filter { (_, kr) ->
+        listed.withIndex().filter { (_, kr) ->
             q.isEmpty() || listOf(kr.second.track.title, kr.second.track.artist, kr.second.track.album)
                 .any { it.lowercase().contains(q) }
         }
@@ -762,7 +798,8 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }, enabled = rows.isNotEmpty()) {
                 Icon(Icons.Filled.Search, "Search")
             }
-            IconButton(onClick = { app.player.playAll(rows.map { it.second }) }, enabled = rows.isNotEmpty()) {
+            FilterButton(filter.isActive, enabled = rows.isNotEmpty()) { filtering = true }
+            IconButton(onClick = { app.player.playAll(listed.map { it.second }) }, enabled = listed.isNotEmpty()) {
                 Icon(Icons.Filled.PlayArrow, "Play all")
             }
             Box {
@@ -799,14 +836,15 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
+        if (filter.isActive) FilteredBar(listed.size, rows.size) { app.library.setFilter(SongFilter.playlistKey(id), filter.cleared()) }
         if (rows.isEmpty()) {
             Empty("This playlist is empty. In the library, use ⋮ → Add to playlist, or long-press to select several songs.")
         } else if (shown.isEmpty()) {
-            Empty("No matches.")
+            Empty(if (listed.isEmpty()) "No songs match the filters." else "No matches.")
         } else {
             val listState = rememberLazyListState()
-            // Not while searching, when the rows shown skip some of the playlist.
-            val canDrag = !selecting && query.isBlank()
+            // Not while searching or filtering, when the rows shown skip some of the playlist.
+            val canDrag = !selecting && query.isBlank() && !filter.isActive
             val drag = remember(id) { RowDrag(listState) }
             LaunchedEffect(drag.from >= 0) { drag.autoScroll() }
             LazyColumn(
@@ -821,7 +859,7 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
                     val (k, r) = kr
                     TrackRowItem(
                         r, np.trackId == r.track.id,
-                        onClick = { if (selecting) toggle(k) else app.player.play(rows.map { it.second }, j) },
+                        onClick = { if (selecting) toggle(k) else app.player.play(listed.map { it.second }, j) },
                         selecting = selecting,
                         checked = k in selected,
                         onLongClick = { toggle(k) },
@@ -844,6 +882,11 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
                     }
                 }
             }
+        }
+    }
+    if (filtering) {
+        FilterSheet(filter, rows.map { it.second }, library = false, onChange = { app.library.setFilter(SongFilter.playlistKey(id), it) }) {
+            filtering = false
         }
     }
     addFor?.let { ids -> AddToPlaylistDialog(app, ids, exclude = id) { added -> addFor = null; if (added) selected = emptySet() } }

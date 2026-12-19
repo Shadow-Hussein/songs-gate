@@ -4,6 +4,7 @@
 pub mod art;
 pub mod clock;
 pub mod db;
+pub mod filter;
 pub mod library;
 pub mod mdns;
 pub mod merge;

@@ -1,0 +1,31 @@
+{
+  "_comment": "Filtering a song list (the library or a playlist) on one device; filters are never synced. A song shows when its artist is one of the ticked artists, its album one of the ticked albums and its file type one of the ticked types (an empty set allows all), and, with 'missing', when its file is not on this device. Values match exactly; empty artist, album or type is a value of its own. The file type is the file name's extension in lowercase: the text after the last dot, empty when that is empty or has a space or slash (file_types). 'sort' only orders the library (a sort.json key, title when empty) and hides nothing. Facets list every value in the list with its number of songs, counted without any filter, plus ticked values no song has (count 0); they are ordered ignoring case, then exactly, and empty goes last. Rust: songsgate-core/src/filter.rs. Kotlin: data/SongFilter.kt.",
+  "tracks": [
+    {"id": "a", "artist": "Adele", "album": "25", "file_name": "Hello [x1].m4a", "missing": false},
+    {"id": "b", "artist": "adele", "album": "", "file_name": "Skyfall.MP3", "missing": true},
+    {"id": "c", "artist": "Queen", "album": "Jazz", "file_name": "Bicycle.opus", "missing": false},
+    {"id": "d", "artist": "", "album": "Jazz", "file_name": "noext", "missing": false},
+    {"id": "e", "artist": "Queen", "album": "Innuendo", "file_name": "The Show.m4a", "missing": true}
+  ],
+  "cases": [
+    {"filter": {}, "shown": ["a", "b", "c", "d", "e"], "active": false},
+    {"filter": {"sort": "artist"}, "shown": ["a", "b", "c", "d", "e"], "active": false},
+    {"filter": {"artists": ["Adele"]}, "shown": ["a"], "active": true},
+    {"filter": {"artists": ["Adele", "Queen"]}, "shown": ["a", "c", "e"], "active": true},
+    {"filter": {"artists": ["Queen"], "albums": ["Jazz"]}, "shown": ["c"], "active": true},
+    {"filter": {"types": ["m4a"]}, "shown": ["a", "e"], "active": true},
+    {"filter": {"types": [""]}, "shown": ["d"], "active": true},
+    {"filter": {"artists": [""]}, "shown": ["d"], "active": true},
+    {"filter": {"albums": ["", "25"]}, "shown": ["a", "b"], "active": true},
+    {"filter": {"missing": true}, "shown": ["b", "e"], "active": true},
+    {"filter": {"missing": true, "types": ["m4a"]}, "shown": ["e"], "active": true},
+    {"filter": {"artists": ["Nobody"]}, "shown": [], "active": true}
+  ],
+  "file_types": [["a.M4A", "m4a"], ["Song [abc].webm", "webm"], ["noext", ""], ["ends with dot.", ""], ["v1.2 live", ""]],
+  "facets": {
+    "filter": {"artists": ["Nobody"], "types": ["mp3"]},
+    "artist": [["Adele", 1, false], ["adele", 1, false], ["Nobody", 0, true], ["Queen", 2, false], ["", 1, false]],
+    "album": [["25", 1, false], ["Innuendo", 1, false], ["Jazz", 2, false], ["", 1, false]],
+    "type": [["m4a", 2, false], ["mp3", 1, true], ["opus", 1, false], ["", 1, false]]
+  }
+}

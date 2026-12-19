@@ -30,10 +30,21 @@ impl SortBy {
             _ => return None,
         })
     }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            SortBy::Title => "title",
+            SortBy::Artist => "artist",
+            SortBy::Album => "album",
+            SortBy::Added => "added",
+            SortBy::Duration => "duration",
+            SortBy::Reverse => "reverse",
+        }
+    }
 }
 
 /// Ignores case; empty text goes after everything else.
-fn text(a: &str, b: &str) -> Ordering {
+pub(crate) fn text(a: &str, b: &str) -> Ordering {
     match (a.is_empty(), b.is_empty()) {
         (true, true) => Ordering::Equal,
         (true, false) => Ordering::Greater,

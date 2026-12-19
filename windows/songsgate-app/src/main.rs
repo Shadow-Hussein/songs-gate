@@ -16,6 +16,7 @@ use std::time::Duration;
 use slint::{ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
 use songsgate_core::art::{self, Cached};
 use songsgate_core::db::Db;
+use songsgate_core::filter::{Facet, Filter};
 use songsgate_core::library::{self, ImportMode, ImportOutcome, MEDIA_EXTENSIONS};
 use songsgate_core::mdns::{self, ServiceDaemon};
 use songsgate_core::model::{Track, TrackRow};
@@ -87,8 +88,8 @@ struct State {
     view_ids: Vec<String>,
     /// For a playlist page: each row's position in the playlist.
     view_pl_index: Vec<usize>,
-    /// What playing a row queues: the rows on screen, or on a playlist page the whole playlist
-    /// even while a search hides some of it. `view_play_at` is each row's place in it.
+    /// What playing a row queues: the rows on screen, or on a playlist page the songs the
+    /// filter leaves even while a search hides some of them. `view_play_at` is each row's place in it.
     play_ids: Vec<String>,
     view_play_at: Vec<usize>,
     /// Ids of the selected songs, and the row Shift+click extends from.
@@ -142,6 +143,7 @@ struct App {
     yt_lock: Arc<tokio::sync::Mutex<()>>,
     paths: Paths,
     tracks: Rc<VecModel<TrackItem>>,
+    filter_rows: Rc<VecModel<FilterRow>>,
     queue_next: Rc<VecModel<TrackItem>>,
     downloads: Rc<VecModel<DownloadItem>>,
     results: Rc<VecModel<ResultItem>>,
@@ -234,10 +236,12 @@ fn main() -> anyhow::Result<()> {
     let hub = Arc::new(Hub::new(db.clone(), root.clone(), || post(|a| a.refresh_all())));
     let ui = AppWindow::new()?;
     let tracks = Rc::new(VecModel::<TrackItem>::default());
+    let filter_rows = Rc::new(VecModel::<FilterRow>::default());
     let queue_next = Rc::new(VecModel::<TrackItem>::default());
     let downloads = Rc::new(VecModel::<DownloadItem>::default());
     let results = Rc::new(VecModel::<ResultItem>::default());
     ui.set_tracks(ModelRc::from(tracks.clone()));
+    ui.set_filter_rows(ModelRc::from(filter_rows.clone()));
     ui.set_queue_next(ModelRc::from(queue_next.clone()));
     ui.set_downloads(ModelRc::from(downloads.clone()));
     ui.set_results(ModelRc::from(results.clone()));
@@ -263,6 +267,7 @@ fn main() -> anyhow::Result<()> {
         yt_lock: Arc::new(tokio::sync::Mutex::new(())),
         paths,
         tracks,
+        filter_rows,
         queue_next,
         downloads,
         results,
@@ -310,9 +315,32 @@ fn wire(ui: &AppWindow) {
         with_app(|a| {
             let ui = a.ui();
             ui.set_queue_open(!ui.get_queue_open());
+            // One side panel at a time, so the song list keeps its room.
+            if ui.get_queue_open() {
+                ui.set_filter_open(false);
+            }
             a.refresh_queue();
         })
     });
+    ui.on_toggle_filter(|| {
+        with_app(|a| {
+            let ui = a.ui();
+            ui.set_filter_open(!ui.get_filter_open());
+            if ui.get_filter_open() {
+                ui.set_queue_open(false);
+            }
+            a.refresh_view();
+        })
+    });
+    ui.on_filter_toggle(|facet, value| {
+        with_app(|a| {
+            let Some(facet) = Facet::parse(&facet) else { return };
+            a.edit_filter(|f| f.toggle(facet, &value));
+        })
+    });
+    ui.on_filter_set_missing(|on| with_app(|a| a.edit_filter(|f| f.missing = on)));
+    ui.on_filter_clear(|| with_app(|a| a.edit_filter(Filter::clear)));
+    ui.on_set_library_sort(|by| with_app(|a| a.edit_filter(|f| f.sort = by.to_string())));
     ui.on_queue_play(|i| with_app(|a| a.queue_play(i as usize)));
     ui.on_queue_remove(|i| with_app(|a| a.queue_remove(i as usize)));
     ui.on_queue_clear(|| {
@@ -504,13 +532,35 @@ impl App {
         self.ui().set_playlists(ModelRc::new(VecModel::from(items)));
     }
 
+    /// Where the open list's filter is kept: the library's, or the open playlist's.
+    fn filter_key(&self) -> String {
+        let ui = self.ui();
+        if ui.get_page() == 1 {
+            format!("filter:playlist:{}", ui.get_current_playlist_id())
+        } else {
+            "filter:library".into()
+        }
+    }
+
+    /// Changes the open list's filter, keeps it on this PC, and redraws the list.
+    fn edit_filter(&self, edit: impl FnOnce(&mut Filter)) {
+        let key = self.filter_key();
+        {
+            let db = self.db.lock().unwrap();
+            let mut f = db.meta(&key).ok().flatten().map(|s| Filter::from_json(&s)).unwrap_or_default();
+            edit(&mut f);
+            let _ = if f == Filter::default() { db.delete_meta(&key) } else { db.set_meta(&key, &f.to_json()) };
+        }
+        self.refresh_view();
+    }
+
     fn refresh_view(&self) {
         let ui = self.ui();
         let search = ui.get_search().to_lowercase();
-        let (rows, pl_index): (Vec<TrackRow>, Vec<usize>) = {
+        let (mut rows, pl_index, filter): (Vec<TrackRow>, Vec<usize>, Filter) = {
             let db = self.db.lock().unwrap();
             let all = db.tracks().unwrap_or_default();
-            if ui.get_page() == 1 {
+            let (rows, pl_index) = if ui.get_page() == 1 {
                 match db.playlist(&ui.get_current_playlist_id()).ok().flatten().filter(|p| !p.deleted) {
                     Some(p) => {
                         let map: HashMap<&str, &TrackRow> = all.iter().map(|r| (r.track.id.as_str(), r)).collect();
@@ -527,26 +577,40 @@ impl App {
                 }
             } else {
                 (all, vec![])
-            }
+            };
+            let filter = db.meta(&self.filter_key()).ok().flatten().map(|s| Filter::from_json(&s)).unwrap_or_default();
+            (rows, pl_index, filter)
         };
-        let keep: Vec<bool> = rows
-            .iter()
-            .map(|r| {
-                search.is_empty()
-                    || [&r.track.title, &r.track.artist, &r.track.album].iter().any(|f| f.to_lowercase().contains(&search))
-            })
-            .collect();
+        let in_playlist = ui.get_page() == 1;
+        if !in_playlist {
+            let ids: Vec<String> = rows.iter().map(|r| r.track.id.clone()).collect();
+            let order = {
+                let map: HashMap<&str, &Track> = rows.iter().map(|r| (r.track.id.as_str(), &r.track)).collect();
+                sort::sort_playlist(&ids, &map, filter.sort_by())
+            };
+            let mut by_id: HashMap<String, TrackRow> = rows.into_iter().map(|r| (r.track.id.clone(), r)).collect();
+            rows = order.iter().filter_map(|id| by_id.remove(id)).collect();
+        }
+        if ui.get_filter_open() {
+            self.set_filter_rows(&filter, &rows);
+        }
         let mut ids = vec![];
         let mut pl = vec![];
+        let mut play_ids = vec![];
         let mut play_at = vec![];
-        let in_playlist = !pl_index.is_empty();
         let mut items = vec![];
         let mut shown = vec![];
         for (k, r) in rows.iter().enumerate() {
-            if !keep[k] {
+            if !filter.matches(&r.track, r.path.is_some()) {
                 continue;
             }
-            play_at.push(if in_playlist { k } else { ids.len() });
+            play_ids.push(r.track.id.clone());
+            let found = search.is_empty()
+                || [&r.track.title, &r.track.artist, &r.track.album].iter().any(|f| f.to_lowercase().contains(&search));
+            if !found {
+                continue;
+            }
+            play_at.push(if in_playlist { play_ids.len() - 1 } else { ids.len() });
             ids.push(r.track.id.clone());
             if let Some(&p) = pl_index.get(k) {
                 pl.push(p);
@@ -557,13 +621,13 @@ impl App {
         self.want_thumbs(shown);
         let count = {
             let mut st = self.state.borrow_mut();
-            // Songs hidden by the search or gone after a sync drop out of the selection.
+            // Songs hidden by the filter, the search or a sync drop out of the selection.
             let shown: HashSet<&String> = ids.iter().collect();
             st.checked.retain(|id| shown.contains(id));
             for item in &mut items {
                 item.checked = st.checked.contains(item.id.as_str());
             }
-            st.play_ids = if in_playlist { rows.iter().map(|r| r.track.id.clone()).collect() } else { ids.clone() };
+            st.play_ids = if in_playlist { play_ids } else { ids.clone() };
             st.view_ids = ids;
             st.view_pl_index = pl;
             st.view_play_at = play_at;
@@ -573,7 +637,51 @@ impl App {
             st.checked.len()
         };
         self.tracks.set_vec(items);
-        self.ui().set_selected_count(count as i32);
+        ui.set_selected_count(count as i32);
+        ui.set_list_total(rows.len() as i32);
+        ui.set_filtered(filter.is_active());
+        ui.set_filter_missing(filter.missing);
+        ui.set_library_sort(filter.sort_by().key().into());
+    }
+
+    /// The filter panel's ticks, with the songs of the whole list counted.
+    fn set_filter_rows(&self, filter: &Filter, rows: &[TrackRow]) {
+        let mut items = vec![];
+        for (facet, heading) in [(Facet::Artist, "ARTIST"), (Facet::Album, "ALBUM"), (Facet::Type, "FILE TYPE")] {
+            let counts = filter.facet(facet, rows.iter().map(|r| &r.track));
+            if counts.is_empty() {
+                continue;
+            }
+            items.push(FilterRow { header: true, label: heading.into(), ..Default::default() });
+            for c in counts {
+                let label = match (facet, c.value.as_str()) {
+                    (Facet::Artist, "") => "Unknown artist".to_string(),
+                    (Facet::Album, "") => "No album".to_string(),
+                    (Facet::Type, "") => "Other".to_string(),
+                    (Facet::Type, v) => v.to_uppercase(),
+                    (_, v) => v.to_string(),
+                };
+                items.push(FilterRow {
+                    header: false,
+                    facet: facet.key().into(),
+                    value: c.value.into(),
+                    label: label.into(),
+                    count: c.count as i32,
+                    checked: c.checked,
+                });
+            }
+        }
+        // Row by row when the list keeps its shape, so ticking a box doesn't scroll the panel.
+        let m = &self.filter_rows;
+        if m.row_count() == items.len() {
+            for (i, item) in items.into_iter().enumerate() {
+                if m.row_data(i).as_ref() != Some(&item) {
+                    m.set_row_data(i, item);
+                }
+            }
+        } else {
+            m.set_vec(items);
+        }
     }
 
     fn track_item(&self, r: &TrackRow) -> TrackItem {
@@ -1151,7 +1259,11 @@ impl App {
             format!("Delete the playlist \"{name}\"? The songs stay in your library. This also deletes it on your phone."),
             "Delete",
             move |a| {
-                let _ = a.db.lock().unwrap().delete_playlist(&id);
+                {
+                    let db = a.db.lock().unwrap();
+                    let _ = db.delete_playlist(&id);
+                    let _ = db.delete_meta(&format!("filter:playlist:{id}"));
+                }
                 a.refresh_playlists();
                 a.show_library();
             },

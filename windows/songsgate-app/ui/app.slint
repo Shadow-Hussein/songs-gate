@@ -13,6 +13,16 @@ export struct TrackItem {
     has-thumb: bool,
 }
 
+// A row of the filter panel: a section heading, or a value to tick with its number of songs.
+export struct FilterRow {
+    header: bool,
+    facet: string,
+    value: string,
+    label: string,
+    count: int,
+    checked: bool,
+}
+
 export struct PlaylistItem {
     id: string,
     name: string,
@@ -297,6 +307,50 @@ component Thumb inherits Rectangle {
 }
 
 // A song in the queue: double-click plays it, the cross takes it out.
+// A tick box drawn from `checked` alone, so the panel always shows the filter as it is.
+component FilterCheck inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    in property <string> count;
+    callback toggled;
+    height: 30px;
+    border-radius: 4px;
+    background: fta.has-hover ? #ffffff12 : transparent;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(); }
+    fta := TouchArea {
+        clicked => { root.toggled(); }
+    }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 10px;
+        Text {
+            width: 16px;
+            text: root.checked ? "\u{E73A}" : "\u{E739}";
+            font-family: Theme.icons;
+            color: root.checked ? Theme.accent : Theme.muted;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: Theme.text;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.count;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+}
+
 component QueueRow inherits Rectangle {
     in property <TrackItem> item;
     in property <bool> current;
@@ -537,6 +591,20 @@ export component AppWindow inherits Window {
     in property <int> selected-count;
     in-out property <bool> search-open;
     in-out property <bool> queue-open;
+    // The filter panel, and whether the open list's filter hides any songs.
+    in-out property <bool> filter-open;
+    in property <bool> filtered;
+    in property <bool> filter-missing;
+    in property <[FilterRow]> filter-rows;
+    // Songs in the open list before the filter and the search.
+    in property <int> list-total;
+    // The library's order, a sort key such as "artist".
+    in property <string> library-sort: "title";
+    // A tick before the library's current order in the Sort menu. Drawn from `library-sort`
+    // alone: a checkable MenuItem would flip its own `checked` and drop the binding.
+    pure function sort-mark(key: string) -> string {
+        root.library-sort == key ? "\u{2713}\u{2002}" : "\u{2003}\u{2002}"
+    }
     in property <TrackItem> queue-now;
     in property <bool> queue-has-now;
     in property <[TrackItem]> queue-next;
@@ -602,6 +670,12 @@ export component AppWindow inherits Window {
     callback queue-clear-all();
     callback toast-act();
     callback search-changed(string);
+    callback toggle-filter();
+    // Ticks or unticks a value of a facet ("artist", "album" or "type").
+    callback filter-toggle(string, string);
+    callback filter-set-missing(bool);
+    callback filter-clear();
+    callback set-library-sort(string);
     callback show-library();
     callback show-playlist(string);
     callback show-sync();
@@ -763,9 +837,25 @@ export component AppWindow inherits Window {
                                     font-size: 18px;
                                     accepted(t) => { root.rename-playlist(root.current-playlist-id, t); }
                                 }
-                                Text {
-                                    text: root.tracks.length == 1 ? "1 song" : "\{root.tracks.length} songs";
-                                    color: Theme.muted;
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 8px;
+                                    Text {
+                                        text: root.filtered ? "Showing \{root.tracks.length} of \{root.list-total} songs"
+                                            : root.tracks.length == 1 ? "1 song" : "\{root.tracks.length} songs";
+                                        color: Theme.muted;
+                                    }
+                                    if root.filtered: Text {
+                                        text: "Clear filters";
+                                        color: clear-ta.has-hover ? Theme.text : Theme.accent;
+                                        font-weight: 600;
+                                        accessible-role: button;
+                                        accessible-label: "Clear filters";
+                                        accessible-action-default => { root.filter-clear(); }
+                                        clear-ta := TouchArea {
+                                            clicked => { root.filter-clear(); }
+                                        }
+                                    }
                                 }
                             }
                             // Lined up with the title row, so the buttons are as tall as the name box
@@ -797,6 +887,47 @@ export component AppWindow inherits Window {
                                             } else {
                                                 root.search-open = true;
                                             }
+                                        }
+                                    }
+                                    IconButton {
+                                        width: 40px;
+                                        height: 40px;
+                                        icon: "\u{E71C}";
+                                        label: root.filter-open ? "Hide the filter" : "Filter";
+                                        active: root.filtered || root.filter-open;
+                                        clicked => { root.toggle-filter(); }
+                                    }
+                                    if root.page == 0: lib-sort-menu := ContextMenuArea {
+                                        width: 40px;
+                                        height: 40px;
+                                        Menu {
+                                            MenuItem {
+                                                title: root.sort-mark("title") + "Title";
+                                                activated => { root.set-library-sort("title"); }
+                                            }
+                                            MenuItem {
+                                                title: root.sort-mark("artist") + "Artist";
+                                                activated => { root.set-library-sort("artist"); }
+                                            }
+                                            MenuItem {
+                                                title: root.sort-mark("album") + "Album";
+                                                activated => { root.set-library-sort("album"); }
+                                            }
+                                            MenuItem {
+                                                title: root.sort-mark("added") + "Date added (newest first)";
+                                                activated => { root.set-library-sort("added"); }
+                                            }
+                                            MenuItem {
+                                                title: root.sort-mark("duration") + "Length (shortest first)";
+                                                activated => { root.set-library-sort("duration"); }
+                                            }
+                                        }
+                                        IconButton {
+                                            width: 40px;
+                                            height: 40px;
+                                            icon: "\u{E8CB}";
+                                            label: "Sort the library";
+                                            clicked => { lib-sort-menu.show({ x: 0px, y: self.height }); }
                                         }
                                     }
                                     IconButton {
@@ -871,7 +1002,9 @@ export component AppWindow inherits Window {
                         }
                         if root.tracks.length == 0: Text {
                             vertical-stretch: 1;
-                            text: root.page == 0
+                            text: root.list-total > 0
+                                ? (root.filtered ? "No songs match the filters." : "No matches.")
+                                : root.page == 0
                                 ? "No songs yet. Import files, drop them into the library folder, download from YouTube, or sync with your phone."
                                 : "This playlist is empty. Right-click a song in the library to add it here.";
                             color: Theme.muted;
@@ -949,12 +1082,13 @@ export component AppWindow inherits Window {
                                         }
                                         MenuItem {
                                             title: "Move to top";
-                                            enabled: root.page == 1 && !multi && i > 0;
+                                            // A filtered list may not start with the playlist's first song.
+                                            enabled: root.page == 1 && !multi && (i > 0 || root.filtered);
                                             activated => { root.move-to-end(i, true); }
                                         }
                                         MenuItem {
                                             title: "Move to bottom";
-                                            enabled: root.page == 1 && !multi && i < root.tracks.length - 1;
+                                            enabled: root.page == 1 && !multi && (i < root.tracks.length - 1 || root.filtered);
                                             activated => { root.move-to-end(i, false); }
                                         }
                                         MenuItem {
@@ -978,8 +1112,8 @@ export component AppWindow inherits Window {
                                         width: parent.width - 24px;
                                         item: t;
                                         index: i;
-                                        // Not while searching, when the rows shown skip some of the playlist.
-                                        draggable: root.page == 1 && root.search == "";
+                                        // Not while searching or filtering, when the rows shown skip some of the playlist.
+                                        draggable: root.page == 1 && root.search == "" && !root.filtered;
                                         dragging: root.drag-from == i;
                                         drag-start => {
                                             root.drag-from = i;
@@ -1529,6 +1663,68 @@ export component AppWindow inherits Window {
                                 item: q;
                                 play => { root.queue-play(i); }
                                 remove => { root.queue-remove(i); }
+                            }
+                        }
+                    }
+                }
+                if root.filter-open && root.page <= 1: Rectangle {
+                    width: 300px;
+                    background: Theme.panel;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "Filter";
+                                font-size: 20px;
+                                font-weight: 700;
+                                color: Theme.text;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+                            Button {
+                                text: "Clear";
+                                enabled: root.filtered;
+                                clicked => { root.filter-clear(); }
+                            }
+                            IconButton {
+                                icon: "\u{E711}";
+                                icon-size: 12px;
+                                label: "Close the filter";
+                                clicked => { root.toggle-filter(); }
+                            }
+                        }
+                        Text {
+                            text: root.page == 0
+                                ? "Show only the songs you tick. The library keeps its filter on this PC."
+                                : "Show only the songs you tick. This playlist keeps its filter on this PC.";
+                            color: Theme.muted;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                        FilterCheck {
+                            text: "Only songs not on this PC";
+                            checked: root.filter-missing;
+                            toggled => { root.filter-set-missing(!root.filter-missing); }
+                        }
+                        ListView {
+                            vertical-stretch: 1;
+                            for r in root.filter-rows: VerticalLayout {
+                                if r.header: Text {
+                                    height: 32px;
+                                    text: r.label;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    color: Theme.muted;
+                                    vertical-alignment: bottom;
+                                }
+                                if !r.header: FilterCheck {
+                                    text: r.label;
+                                    checked: r.checked;
+                                    count: r.count;
+                                    toggled => { root.filter-toggle(r.facet, r.value); }
+                                }
                             }
                         }
                     }

@@ -49,6 +49,18 @@ class Library(private val context: Context, val db: Db) : SyncStore {
     private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
     val playlists: StateFlow<List<Playlist>> = _playlists
 
+    private val _filters = MutableStateFlow(
+        db.metaWithPrefix("filter:").mapValues { SongFilter.fromJson(it.value) }
+    )
+    /** Each list's filter on this phone, by [SongFilter.LIBRARY_KEY] or [SongFilter.playlistKey]. */
+    val filters: StateFlow<Map<String, SongFilter>> = _filters
+
+    /** Keeps [f] as the filter of the list [key]; never synced. */
+    fun setFilter(key: String, f: SongFilter) {
+        db.setMeta(key, if (f == SongFilter()) null else f.toJson())
+        _filters.value = if (f == SongFilter()) _filters.value - key else _filters.value + (key to f)
+    }
+
     fun refresh() {
         _tracks.value = db.tracks()
         _playlists.value = db.playlists()
@@ -213,6 +225,7 @@ class Library(private val context: Context, val db: Db) : SyncStore {
 
     fun deletePlaylist(id: String) {
         db.deletePlaylist(id)
+        setFilter(SongFilter.playlistKey(id), SongFilter())
         refresh()
         onLocalChange()
     }

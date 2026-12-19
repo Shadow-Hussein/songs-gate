@@ -47,6 +47,15 @@ class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 1) {
             if (it.moveToFirst()) it.getString(0) else null
         }
 
+    /** Every meta value whose key starts with [prefix], by key. */
+    @Synchronized
+    fun metaWithPrefix(prefix: String): Map<String, String> =
+        readableDatabase.rawQuery(
+            "SELECT key, value FROM meta WHERE substr(key, 1, ?) = ?", arrayOf(prefix.length.toString(), prefix),
+        ).use {
+            buildMap { while (it.moveToNext()) put(it.getString(0), it.getString(1)) }
+        }
+
     @Synchronized
     fun setMeta(key: String, value: String?) {
         if (value == null) {
