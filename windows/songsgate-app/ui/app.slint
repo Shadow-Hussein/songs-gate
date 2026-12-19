@@ -375,9 +375,18 @@ component TrackRow inherits Rectangle {
     // Click, Ctrl+click or Shift+click on the row.
     callback select(/* ctrl */ bool, /* shift */ bool);
     callback toggle();
+    // A playlist's rows have a handle to drag them to another spot, as on YouTube.
+    in property <bool> draggable;
+    in property <bool> dragging;
+    // How far the pointer moved since the last call, while the handle is held.
+    callback drag-start();
+    callback drag-move(length);
+    callback drag-end();
     height: 48px;
     border-radius: 6px;
-    background: root.item.checked ? #ffffff16 : ta.has-hover || box.has-hover ? #ffffff0a : transparent;
+    background: root.dragging ? Theme.card : root.item.checked ? #ffffff16 : ta.has-hover || box.has-hover ? #ffffff0a : transparent;
+    drop-shadow-blur: root.dragging ? 12px : 0px;
+    drop-shadow-color: #00000080;
     ta := TouchArea {
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
@@ -387,9 +396,32 @@ component TrackRow inherits Rectangle {
         double-clicked => { root.play(); }
     }
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: root.draggable ? 0px : 12px;
         padding-right: 12px;
         spacing: 14px;
+        if root.draggable: Rectangle {
+            width: 28px;
+            Text {
+                text: "\u{E700}";
+                font-family: Theme.icons;
+                font-size: 14px;
+                color: grip.has-hover || root.dragging ? Theme.text : Theme.muted;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+            grip := TouchArea {
+                mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        root.drag-start();
+                    } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                        root.drag-end();
+                    }
+                }
+                // The row follows the pointer, so this is the distance since the last move.
+                moved => { root.drag-move(self.mouse-y - self.pressed-y); }
+            }
+        }
         // The row number, or a checkbox while hovered or checked.
         Rectangle {
             width: 28px;
@@ -579,13 +611,22 @@ export component AppWindow inherits Window {
     callback select-all();
     callback clear-selection();
     callback play-rows(int);
+    // The playlist row being dragged by its handle, where it would land, and how far it has moved.
+    property <int> drag-from: -1;
+    property <int> drag-to: -1;
+    property <length> drag-dy;
+    // Each row in the track lists is this tall.
+    property <length> row-height: 48px;
     // Queues the row (or, with -1 or a selected row, the selection) next or at the end.
     callback queue-rows(int, bool);
     callback add-rows-to-playlist(int, string);
     callback new-playlist-with(int);
     callback remove-rows(int);
     callback delete-rows(int);
+    // Moves the song in row `from` of the open playlist to row `to`, the rows between shifting.
     callback move-in-playlist(int, int);
+    // Moves the song in a row to the top of the playlist (true) or the bottom.
+    callback move-to-end(int, bool);
     callback sort-playlist(string);
     callback sync-now();
     callback confirm-answer(bool);
@@ -851,12 +892,27 @@ export component AppWindow inherits Window {
                                 }
                                 reject
                             }
-                            ListView {
+                            // Scrolls while a dragged row is held at the top or bottom edge of the list.
+                            Timer {
+                                interval: 16ms;
+                                running: root.drag-from >= 0;
+                                triggered => {
+                                    let top = root.drag-from * root.row-height + track-list.content-y + root.drag-dy;
+                                    let step = top < 0px ? 10px : top > track-list.height - root.row-height ? -10px : 0px;
+                                    let vy = clamp(track-list.content-y + step, min(0px, track-list.height - track-list.content-height), 0px);
+                                    // The list moved under the pointer; keep the row with the pointer.
+                                    root.drag-dy -= vy - track-list.content-y;
+                                    track-list.content-y = vy;
+                                    root.drag-to = clamp(root.drag-from + round(root.drag-dy / root.row-height), 0, root.tracks.length - 1);
+                                }
+                            }
+                            track-list := ListView {
                                 width: parent.width;
                                 height: parent.height;
                                 for t[i] in root.tracks: ContextMenuArea {
                                     property <bool> multi: t.checked && root.selected-count > 1;
-                                    height: 48px;
+                                    height: root.row-height;
+                                    z: root.drag-from == i ? 1 : 0;
                                     Menu {
                                         MenuItem {
                                             title: multi ? "Play \{root.selected-count} songs" : "Play";
@@ -888,14 +944,14 @@ export component AppWindow inherits Window {
                                             activated => { root.remove-rows(i); }
                                         }
                                         MenuItem {
-                                            title: "Move up";
+                                            title: "Move to top";
                                             enabled: root.page == 1 && !multi && i > 0;
-                                            activated => { root.move-in-playlist(i, i - 1); }
+                                            activated => { root.move-to-end(i, true); }
                                         }
                                         MenuItem {
-                                            title: "Move down";
+                                            title: "Move to bottom";
                                             enabled: root.page == 1 && !multi && i < root.tracks.length - 1;
-                                            activated => { root.move-in-playlist(i, i + 1); }
+                                            activated => { root.move-to-end(i, false); }
                                         }
                                         MenuItem {
                                             title: "Show in folder";
@@ -909,9 +965,35 @@ export component AppWindow inherits Window {
                                     }
                                     TrackRow {
                                         x: 12px;
+                                        // The dragged row follows the pointer; the rows it passes make room for it.
+                                        y: root.drag-from == i ? root.drag-dy
+                                            : root.drag-from < 0 ? 0px
+                                            : i > root.drag-from && i <= root.drag-to ? -root.row-height
+                                            : i < root.drag-from && i >= root.drag-to ? root.row-height
+                                            : 0px;
                                         width: parent.width - 24px;
                                         item: t;
                                         index: i;
+                                        // Not while searching, when the rows shown skip some of the playlist.
+                                        draggable: root.page == 1 && root.search == "";
+                                        dragging: root.drag-from == i;
+                                        drag-start => {
+                                            root.drag-from = i;
+                                            root.drag-to = i;
+                                            root.drag-dy = 0px;
+                                        }
+                                        drag-move(d) => {
+                                            root.drag-dy += d;
+                                            root.drag-to = clamp(i + round(root.drag-dy / root.row-height), 0, root.tracks.length - 1);
+                                        }
+                                        drag-end => {
+                                            if root.drag-from == i && root.drag-to != i {
+                                                root.move-in-playlist(i, root.drag-to);
+                                            }
+                                            root.drag-from = -1;
+                                            root.drag-to = -1;
+                                            root.drag-dy = 0px;
+                                        }
                                         select(ctrl, shift) => {
                                             list-keys.focus();
                                             root.row-click(i, ctrl, shift);

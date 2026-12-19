@@ -18,6 +18,15 @@ enum class SortBy(val key: String, val label: String) {
 }
 
 object PlaylistSort {
+    /**
+     * The list with the entry at `from` taken out and put back at `to`, the ones between shifting
+     * by one (dragging a song in a playlist), as on the PC; null if either is outside the list.
+     */
+    fun <T> moved(list: List<T>, from: Int, to: Int): List<T>? {
+        if (from !in list.indices || to !in list.indices) return null
+        return list.toMutableList().apply { add(to, removeAt(from)) }
+    }
+
     /** Ignores case; empty text goes after everything else. */
     private fun text(a: String, b: String): Int = when {
         a.isEmpty() && b.isEmpty() -> 0

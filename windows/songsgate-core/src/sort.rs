@@ -73,9 +73,33 @@ pub fn sort_playlist(ids: &[String], tracks: &HashMap<&str, &Track>, by: SortBy)
     known.into_iter().map(|(id, _)| id.clone()).chain(unknown.into_iter().cloned()).collect()
 }
 
+/// Takes the entry at `from` out and puts it back at `to`, so the ones between shift by one
+/// (dragging a song in a playlist). False if either position is outside the list.
+pub fn move_entry<T>(v: &mut Vec<T>, from: usize, to: usize) -> bool {
+    if from >= v.len() || to >= v.len() {
+        return false;
+    }
+    let x = v.remove(from);
+    v.insert(to, x);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moves_an_entry() {
+        let mut v = vec!["a", "b", "c", "d"];
+        assert!(move_entry(&mut v, 0, 2));
+        assert_eq!(v, ["b", "c", "a", "d"]);
+        assert!(move_entry(&mut v, 3, 0));
+        assert_eq!(v, ["d", "b", "c", "a"]);
+        assert!(move_entry(&mut v, 1, 1));
+        assert_eq!(v, ["d", "b", "c", "a"]);
+        assert!(!move_entry(&mut v, 4, 0));
+        assert!(!move_entry(&mut v, 0, 4));
+    }
 
     #[test]
     fn sort_vectors() {

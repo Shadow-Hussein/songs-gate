@@ -240,14 +240,21 @@ class Library(private val context: Context, val db: Db) : SyncStore {
         onLocalChange()
     }
 
-    /** Swaps two songs, as the PC does, so songs a search hides between them stay put. */
-    fun swapPlaylistItems(playlistId: String, from: Int, to: Int) {
+    /**
+     * Moves the song at position `from` to position `to` (past the end means last), the songs
+     * between shifting by one, as dragging it there shows.
+     */
+    fun movePlaylistItem(playlistId: String, from: Int, to: Int) {
+        var changed = false
         db.editPlaylist(playlistId) { p ->
-            if (from !in p.trackIds.indices || to !in p.trackIds.indices) null
-            else p.copy(trackIds = p.trackIds.toMutableList().apply { this[from] = this[to].also { this[to] = this[from] } })
+            PlaylistSort.moved(p.trackIds, from, to.coerceAtMost(p.trackIds.lastIndex))
+                ?.takeIf { it != p.trackIds }
+                ?.let { changed = true; p.copy(trackIds = it) }
         }
-        refresh()
-        onLocalChange()
+        if (changed) {
+            refresh()
+            onLocalChange()
+        }
     }
 
     /** Rewrites the playlist's order, so it plays and syncs that way. */

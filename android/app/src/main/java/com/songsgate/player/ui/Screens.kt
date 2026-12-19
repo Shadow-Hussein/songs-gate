@@ -26,7 +26,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,6 +45,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
@@ -103,7 +108,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -125,6 +136,7 @@ import com.songsgate.player.player.QueueItem
 import com.songsgate.player.sync.FoundHub
 import com.songsgate.player.sync.SyncClient
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private data class Tab(val label: String, val icon: ImageVector)
 
@@ -262,12 +274,15 @@ private fun TrackRowItem(
     selecting: Boolean = false,
     checked: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    handle: Boolean = false,
+    dragging: Boolean = false,
+    modifier: Modifier = Modifier,
     menu: @Composable (close: () -> Unit) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val missing = row.path == null
     ListItem(
-        modifier = Modifier.combinedClickable(
+        modifier = modifier.then(if (dragging) Modifier.shadow(8.dp) else Modifier).combinedClickable(
             onClick = { if (selecting || !missing) onClick() },
             onLongClick = onLongClick,
             onLongClickLabel = "Select",
@@ -275,7 +290,15 @@ private fun TrackRowItem(
         leadingContent = {
             if (selecting) {
                 Checkbox(checked = checked, onCheckedChange = null)
-            } else {
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                // Dragging is handled by the list (RowDrag), which knows where the handle is.
+                if (handle) {
+                    Icon(
+                        Icons.Filled.DragHandle, "Drag to reorder",
+                        tint = if (dragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                }
                 Box(contentAlignment = Alignment.Center) {
                     TrackThumb(row, 44.dp)
                     if (playing) {
@@ -314,10 +337,91 @@ private fun TrackRowItem(
             }
         },
         colors = ListItemDefaults.colors(
-            containerColor = if (checked) MaterialTheme.colorScheme.secondaryContainer
+            containerColor = if (dragging) MaterialTheme.colorScheme.surfaceContainerHigh
+            else if (checked) MaterialTheme.colorScheme.secondaryContainer
             else androidx.compose.ui.graphics.Color.Transparent,
         ),
     )
+}
+
+/**
+ * Dragging a playlist row by its handle, as on YouTube: the row follows the finger, the rows it
+ * passes make room, and the list scrolls when the row is held near its top or bottom edge. The
+ * gesture sits on the list, not the row, so it keeps going when the row scrolls out of view.
+ */
+private class RowDrag(private val list: LazyListState) {
+    /** The row being dragged, or -1. */
+    var from by mutableIntStateOf(-1)
+        private set
+    private var dy by mutableFloatStateOf(0f)
+    private var rowHeight = 1f
+    private var count = 0
+    private var startY = 0f
+    private var fingerY = 0f
+    private var scrolled = 0f
+
+    /** Where the dragged row would land. */
+    private val to get() = if (from < 0) -1 else (from + (dy / rowHeight).roundToInt()).coerceIn(0, count - 1)
+
+    /** How far row `i` is drawn from its place. */
+    fun offsetOf(i: Int): Float {
+        val t = to
+        return when {
+            from < 0 -> 0f
+            i == from -> dy
+            i in (from + 1)..t -> -rowHeight
+            i in t until from -> rowHeight
+            else -> 0f
+        }
+    }
+
+    fun gesture(rows: Int, onMove: (from: Int, to: Int) -> Unit) = Modifier.pointerInput(rows) {
+        val handleWidth = 64.dp.toPx()
+        awaitEachGesture {
+            // Seen before the list's own scrolling, so a drag on the handle doesn't scroll.
+            val down = awaitFirstDown(pass = PointerEventPass.Initial)
+            if (down.position.x > handleWidth) return@awaitEachGesture
+            val item = list.layoutInfo.visibleItemsInfo.firstOrNull {
+                down.position.y >= it.offset && down.position.y < it.offset + it.size
+            } ?: return@awaitEachGesture
+            down.consume()
+            count = rows
+            rowHeight = item.size.toFloat()
+            startY = down.position.y
+            fingerY = startY
+            scrolled = 0f
+            dy = 0f
+            from = item.index
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                change.consume()
+                fingerY = change.position.y
+                dy = fingerY - startY + scrolled
+            }
+            val (a, b) = from to to
+            from = -1
+            dy = 0f
+            if (a != b) onMove(a, b)
+        }
+    }
+
+    suspend fun autoScroll() {
+        while (from >= 0) {
+            val height = list.layoutInfo.viewportSize.height
+            val edge = rowHeight
+            val step = when {
+                fingerY < edge -> -rowHeight / 6
+                fingerY > height - edge -> rowHeight / 6
+                else -> 0f
+            }
+            if (step != 0f) {
+                scrolled += list.scrollBy(step)
+                dy = fingerY - startY + scrolled
+            }
+            kotlinx.coroutines.delay(16)
+        }
+    }
 }
 
 /** Replaces the header while songs are selected. */
@@ -677,7 +781,19 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
         } else if (shown.isEmpty()) {
             Empty("No matches.")
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
+            val listState = rememberLazyListState()
+            // Not while searching, when the rows shown skip some of the playlist.
+            val canDrag = !selecting && query.isBlank()
+            val drag = remember(id) { RowDrag(listState) }
+            LaunchedEffect(drag.from >= 0) { drag.autoScroll() }
+            LazyColumn(
+                Modifier.fillMaxSize().then(
+                    if (canDrag) drag.gesture(shown.size) { a, b ->
+                        app.library.movePlaylistItem(id, shown[a].value.first, shown[b].value.first)
+                    } else Modifier
+                ),
+                state = listState,
+            ) {
                 itemsIndexed(shown, key = { _, (_, kr) -> "${kr.first}-${kr.second.track.id}" }) { i, (j, kr) ->
                     val (k, r) = kr
                     TrackRowItem(
@@ -686,15 +802,18 @@ private fun PlaylistScreen(app: SongsGateApp, np: NowPlaying, id: String, back: 
                         selecting = selecting,
                         checked = k in selected,
                         onLongClick = { toggle(k) },
+                        handle = canDrag,
+                        dragging = drag.from == i,
+                        modifier = Modifier.zIndex(if (drag.from == i) 1f else 0f)
+                            .graphicsLayer { translationY = drag.offsetOf(i) },
                     ) { close ->
                         DropdownMenuItem(text = { Text("Select") }, onClick = { toggle(k); close() })
                         QueueMenuItems { close(); queueSongs(ctx, app, listOf(r), it) }
-                        // With a search on, a song swaps with the next one shown, as on the PC.
-                        DropdownMenuItem(text = { Text("Move up") }, enabled = i > 0, onClick = {
-                            app.library.swapPlaylistItems(id, k, shown[i - 1].value.first); close()
+                        DropdownMenuItem(text = { Text("Move to top") }, enabled = k > 0, onClick = {
+                            app.library.movePlaylistItem(id, k, 0); close()
                         })
-                        DropdownMenuItem(text = { Text("Move down") }, enabled = i < shown.size - 1, onClick = {
-                            app.library.swapPlaylistItems(id, k, shown[i + 1].value.first); close()
+                        DropdownMenuItem(text = { Text("Move to bottom") }, enabled = k < p.trackIds.lastIndex, onClick = {
+                            app.library.movePlaylistItem(id, k, Int.MAX_VALUE); close()
                         })
                         DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = {
                             app.library.removeFromPlaylist(id, setOf(k)); close()

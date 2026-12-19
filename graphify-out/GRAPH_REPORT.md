@@ -1,21 +1,21 @@
 # Graph Report - songs-gate  (2026-12-19)
 
 ## Corpus Check
-- 69 files · ~87,184 words
+- 69 files · ~88,053 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 1123 nodes · 2608 edges · 50 communities (40 shown, 6 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 45 edges (avg confidence: 0.85)
+- 1135 nodes · 2632 edges · 51 communities (37 shown, 10 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 46 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `182a857d`
+- Built from commit: `4aacaacd`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- .ui
+- .delete_ids
 - server.rs
 - Db
 - SyncClient
@@ -57,15 +57,16 @@
 - sort.rs
 - MainActivity
 - lib.rs
-- reveal_dialog
+- wire
 - SignIn
 - .toast
 - mdns.rs
+- .yt_list
 
 ## God Nodes (most connected - your core abstractions)
-1. `App` - 97 edges
+1. `App` - 99 edges
 2. `Library` - 52 edges
-3. `wire()` - 48 edges
+3. `wire()` - 49 edges
 4. `Db` - 40 edges
 5. `Db` - 33 edges
 6. `PlayerController` - 27 edges
@@ -89,11 +90,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (50 total, 6 thin omitted)
-
-### Community 0 - ".ui"
-Cohesion: 0.22
-Nodes (3): SharedString, ThumbDone, Vec
+## Communities (51 total, 10 thin omitted)
 
 ### Community 1 - "server.rs"
 Cohesion: 0.07
@@ -101,11 +98,11 @@ Nodes (68): ApiError, AtomicU64, Body, ConnectInfo, Display, Duration, HeaderMap
 
 ### Community 2 - "Db"
 Cohesion: 0.10
-Nodes (24): Applied, Connection, add_delete_and_tombstone_flow(), concurrent_playlist_rename_later_wins(), Db, default_device_name(), PLAYLIST_COLS, playlist_from_row() (+16 more)
+Nodes (25): Applied, Connection, add_delete_and_tombstone_flow(), concurrent_playlist_rename_later_wins(), Db, default_device_name(), PLAYLIST_COLS, playlist_from_row() (+17 more)
 
 ### Community 3 - "SyncClient"
-Cohesion: 0.06
-Nodes (28): ChangeSet, JSONObject, Playlist, Track, HubInfo, JSONObject, Request, Response (+20 more)
+Cohesion: 0.05
+Nodes (29): ChangeSet, JSONObject, Playlist, Track, TrackRow, HubInfo, JSONObject, Request (+21 more)
 
 ### Community 4 - "CLAUDE.md"
 Cohesion: 0.04
@@ -116,7 +113,7 @@ Cohesion: 0.09
 Nodes (12): ImportReport, ChangeSet, Context, Playlist, StateFlow, Track, TrackRow, Uri (+4 more)
 
 ### Community 6 - "SyncManager"
-Cohesion: 0.10
+Cohesion: 0.11
 Nodes (13): Discovery, DiscoveryListener, FoundHub, Context, Result, StateFlow, SyncManager, SyncUi (+5 more)
 
 ### Community 7 - "Db"
@@ -133,7 +130,7 @@ Nodes (30): Client, Command, CREATE_NO_WINDOW, DOWNLOAD_URL, Entry, extract_ffmp
 
 ### Community 10 - "Screens.kt"
 Cohesion: 0.05
-Nodes (78): android, TrackRow, Enqueue, Bundle, MediaItem, StateFlow, TrackRow, NowPlaying (+70 more)
+Nodes (78): android, Enqueue, Bundle, MediaItem, StateFlow, TrackRow, NowPlaying, onEvents() (+70 more)
 
 ### Community 11 - "PlaybackService.kt"
 Cohesion: 0.14
@@ -164,8 +161,8 @@ Cohesion: 0.11
 Nodes (44): add(), args(), audio_formats(), AUTH_COOKIES, Choice, cookie_file(), DETAILS_TEMPLATE, file_video_id() (+36 more)
 
 ### Community 18 - "model.rs"
-Cohesion: 0.40
-Nodes (10): Applied, ChangeSet, ChangesResponse, Peer, Playlist, Option, String, Vec (+2 more)
+Cohesion: 0.44
+Nodes (9): Applied, ChangeSet, ChangesResponse, Playlist, Option, String, Vec, Track (+1 more)
 
 ### Community 19 - "graphify reference: extra exports and benchmark"
 Cohesion: 0.22
@@ -193,7 +190,7 @@ Nodes (3): For git commit hook, For native CLAUDE.md integration, graphify refer
 
 ### Community 25 - "main.rs"
 Cohesion: 0.11
-Nodes (23): RefCell, add_to_playlist(), added_message(), default_root(), DETAIL_WORKERS, existing_download(), file_key(), finished_message() (+15 more)
+Nodes (26): RefCell, add_to_playlist(), added_message(), bind_addr(), default_root(), DETAIL_WORKERS, existing_download(), file_key() (+18 more)
 
 ### Community 35 - ".query"
 Cohesion: 0.42
@@ -204,12 +201,12 @@ Cohesion: 0.19
 Nodes (7): WebView, SignInDialog(), WebViewClient, Account, WebCookie, AccountTest, JSONObject
 
 ### Community 38 - "App"
-Cohesion: 0.11
-Nodes (12): AppWindow, DownloadItem, ResultItem, Runtime, VecModel, Weak, App, Arc (+4 more)
+Cohesion: 0.12
+Nodes (12): DownloadItem, ResultItem, Runtime, VecModel, Weak, ago(), App, Arc (+4 more)
 
 ### Community 39 - "post"
-Cohesion: 0.19
-Nodes (10): FileDialog, T, main(), post(), FnOnce, Rc, Result, Send (+2 more)
+Cohesion: 0.17
+Nodes (13): BOOL, FileDialog, HWND, LPARAM, main(), post(), reveal_dialog(), FnOnce (+5 more)
 
 ### Community 40 - "art.rs"
 Cohesion: 0.28
@@ -220,12 +217,12 @@ Cohesion: 0.22
 Nodes (5): IntoIterator, Item, TrackItem, fmt_ms(), TrackRow
 
 ### Community 42 - "SortBy"
-Cohesion: 0.10
-Nodes (12): Track, PlaylistSort, SortBy, ADDED, ALBUM, ARTIST, DURATION, REVERSE (+4 more)
+Cohesion: 0.09
+Nodes (13): T, Track, PlaylistSort, SortBy, ADDED, ALBUM, ARTIST, DURATION (+5 more)
 
 ### Community 43 - "sort.rs"
-Cohesion: 0.24
-Nodes (9): HashMap, Option, Ordering, String, Track, Vec, sort_playlist(), SortBy (+1 more)
+Cohesion: 0.19
+Nodes (11): move_entry(), HashMap, Option, Ordering, String, T, Track, Vec (+3 more)
 
 ### Community 44 - "MainActivity"
 Cohesion: 0.38
@@ -235,17 +232,9 @@ Nodes (5): Bundle, Intent, MainActivity, SongsGateTheme(), ComponentActivity
 Cohesion: 0.40
 Nodes (4): APP_NAME, DEFAULT_PORT, PROTOCOL, SERVICE_TYPE
 
-### Community 46 - "reveal_dialog"
-Cohesion: 0.50
-Nodes (4): BOOL, HWND, LPARAM, reveal_dialog()
-
 ### Community 47 - "SignIn"
 Cohesion: 0.18
 Nodes (11): Cell, SignInWindow, WebContext, Fn, Option, Path, Rc, Result (+3 more)
-
-### Community 48 - ".toast"
-Cohesion: 0.18
-Nodes (7): Into, ago(), bind_addr(), local_ip(), port(), IpAddr, now_ms()
 
 ### Community 49 - "mdns.rs"
 Cohesion: 0.83
@@ -253,23 +242,23 @@ Nodes (3): advertise(), Result, ServiceDaemon
 
 ## Knowledge Gaps
 - **114 isolated node(s):** `TITLE`, `ARTIST`, `ALBUM`, `ADDED`, `DURATION` (+109 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 247 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 250 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **10 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `App` connect `App` to `.ui`, `server.rs`, `post`, `.refresh_queue`, `ytdlp.rs`, `Player`, `.toast`, `SignIn`, `main.rs`?**
-  _High betweenness centrality (0.153) - this node is a cross-community bridge._
-- **Why does `State` connect `server.rs` to `.ui`, `App`, `ytdlp.rs`, `Screens.kt`, `Queue`, `youtube.rs`, `main.rs`?**
-  _High betweenness centrality (0.136) - this node is a cross-community bridge._
+- **Why does `App` connect `App` to `.delete_ids`, `server.rs`, `post`, `.refresh_queue`, `ytdlp.rs`, `wire`, `Player`, `.toast`, `SignIn`, `.yt_list`, `main.rs`?**
+  _High betweenness centrality (0.167) - this node is a cross-community bridge._
+- **Why does `State` connect `server.rs` to `.delete_ids`, `App`, `ytdlp.rs`, `Screens.kt`, `Queue`, `youtube.rs`, `main.rs`?**
+  _High betweenness centrality (0.157) - this node is a cross-community bridge._
 - **Why does `SongsGateApp` connect `Screens.kt` to `YouTube`, `MainActivity`, `Library`, `SyncManager`?**
-  _High betweenness centrality (0.115) - this node is a cross-community bridge._
+  _High betweenness centrality (0.119) - this node is a cross-community bridge._
 - **What connects `TITLE`, `ARTIST`, `ALBUM` to the rest of the system?**
   _114 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `server.rs` be split into smaller, more focused modules?**
   _Cohesion score 0.0695970695970696 - nodes in this community are weakly interconnected._
 - **Should `Db` be split into smaller, more focused modules?**
-  _Cohesion score 0.09994711792702274 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.09779825908858167 - nodes in this community are weakly interconnected._
 - **Should `SyncClient` be split into smaller, more focused modules?**
-  _Cohesion score 0.05669710806697108 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05477477477477478 - nodes in this community are weakly interconnected._

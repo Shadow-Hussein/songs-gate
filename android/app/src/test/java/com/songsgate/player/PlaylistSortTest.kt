@@ -39,6 +39,16 @@ class PlaylistSortTest {
     }
 
     @Test
+    fun movesAnEntry() {
+        val v = listOf("a", "b", "c", "d")
+        assertEquals(listOf("b", "c", "a", "d"), PlaylistSort.moved(v, 0, 2))
+        assertEquals(listOf("d", "a", "b", "c"), PlaylistSort.moved(v, 3, 0))
+        assertEquals(v, PlaylistSort.moved(v, 1, 1))
+        assertEquals(null, PlaylistSort.moved(v, 4, 0))
+        assertEquals(null, PlaylistSort.moved(v, 0, 4))
+    }
+
+    @Test
     fun shuffleStartsWithCurrentAndCoversAll() {
         for (seed in 0 until 20) {
             val order = ShuffleOrders.currentFirst(10, 4, Random(seed))

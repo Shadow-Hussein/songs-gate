@@ -335,6 +335,7 @@ fn wire(ui: &AppWindow) {
     ui.on_remove_rows(|i| with_app(|a| a.remove_rows(i)));
     ui.on_delete_rows(|i| with_app(|a| a.delete_rows(i)));
     ui.on_move_in_playlist(|i, j| with_app(|a| a.move_in_playlist(i as usize, j as usize)));
+    ui.on_move_to_end(|i, top| with_app(|a| a.move_to_end(i as usize, top)));
     ui.on_sort_playlist(|by| with_app(|a| a.sort_playlist(&by)));
     ui.on_sync_now(|| with_app(|a| a.sync_now()));
     ui.on_confirm_answer(|yes| {
@@ -1155,31 +1156,35 @@ impl App {
         self.refresh_view();
     }
 
+    /// Moves the song in row `from` to where row `to` is, as dragging it there shows.
     fn move_in_playlist(&self, from: usize, to: usize) {
-        let (a, b) = {
+        let pos = {
             let st = self.state.borrow();
             match (st.view_pl_index.get(from), st.view_pl_index.get(to)) {
-                (Some(&a), Some(&b)) => (a, b),
-                _ => return,
+                (Some(&a), Some(&b)) => Some((a, b)),
+                _ => None,
             }
         };
+        if let Some((a, b)) = pos {
+            self.move_entry(a, |_| b);
+        }
+    }
+
+    fn move_to_end(&self, row: usize, top: bool) {
+        let a = self.state.borrow().view_pl_index.get(row).copied();
+        if let Some(a) = a {
+            self.move_entry(a, |len| if top { 0 } else { len.saturating_sub(1) });
+        }
+    }
+
+    /// Moves the open playlist's entry at position `from` to the position `to` gives for its length.
+    fn move_entry(&self, from: usize, to: impl FnOnce(usize) -> usize) {
         let id = self.ui().get_current_playlist_id().to_string();
         let _ = self.db.lock().unwrap().edit_playlist(&id, |p| {
-            if a < p.track_ids.len() && b < p.track_ids.len() {
-                p.track_ids.swap(a, b);
-                true
-            } else {
-                false
-            }
+            let to = to(p.track_ids.len());
+            from != to && sort::move_entry(&mut p.track_ids, from, to)
         });
-        {
-            let mut st = self.state.borrow_mut();
-            st.checked.clear();
-            if let Some(id) = st.view_ids.get(from).cloned() {
-                st.checked.insert(id);
-            }
-            st.anchor = Some(to);
-        }
+        self.clear_selection();
         self.refresh_view();
     }
 
