@@ -88,6 +88,7 @@ Every Android release must be signed with the same key, or phones refuse the upd
 - `if let Some(x) = f(&db.lock().unwrap())` keeps the lock for the whole block. Bind the result to a variable first, or locking again inside deadlocks.
 - In Slint, list rows inside a `ContextMenuArea` collapse unless the area has an explicit height.
 - A new Slint window has no native handle right after `show()`; the sign-in window retries attaching WebView2 on a timer until it does. WebView2 and reading its cookies run the message loop, so take the `SignIn` out of its `RefCell` first.
+- Save YouTube sign-in cookies only from `PARK_URL` (`robots.txt`, no scripts). Cookies copied while a YouTube page was still running got the session ended by Google the first time yt-dlp used them. Only the recommendations (`:ytrec`) pass `--cookies`; yt-dlp writes changed cookies back to the file, and both apps sign out if the account cookies are gone afterwards.
 - With a very long checkout path, the MSVC linker fails with LNK1104. Set `CARGO_TARGET_DIR` to a short folder.
 - If Gradle fails to connect to the Kotlin daemon, add `-Pkotlin.compiler.execution.strategy=in-process`.
 - `windows/target/` and Android `build/` folders are generated and gitignored. Don't edit or commit them.

@@ -44,6 +44,16 @@ class YouTube(private val context: Context, private val library: Library, privat
     /** Bumped by each search, so late details for older results are dropped. */
     @Volatile private var searchGen = 0
 
+    /** The signed-in user's YouTube recommendations, and a note about them (loading, none, failed). */
+    private val _recs = MutableStateFlow<List<YtHit>>(emptyList())
+    val recs: StateFlow<List<YtHit>> = _recs
+    private val _recsLoading = MutableStateFlow(false)
+    val recsLoading: StateFlow<Boolean> = _recsLoading
+    private val _recsNote = MutableStateFlow("")
+    val recsNote: StateFlow<String> = _recsNote
+    private val recsLock = Mutex()
+    @Volatile private var recsGen = 0
+
     /** The YouTube sign-in, as a cookies file for yt-dlp. */
     private val cookies = File(context.filesDir, "youtube-cookies.txt")
     private val _signedIn = MutableStateFlow(runCatching { Account.signedIn(cookies.readText()) }.getOrDefault(false))
@@ -61,6 +71,44 @@ class YouTube(private val context: Context, private val library: Library, privat
     fun signOut() {
         cookies.delete()
         _signedIn.value = false
+        recsGen++
+        _recs.value = emptyList()
+        _recsNote.value = ""
+    }
+
+    /** Loads the signed-in user's recommendations into [recs]. */
+    fun loadRecommended() = scope.launch(Dispatchers.IO) {
+        if (!_signedIn.value) return@launch
+        recsLock.withLock {
+            _recsLoading.value = true
+            _recsNote.value = if (ready) "" else "Preparing yt-dlp (first time only)…"
+            try {
+                ensureReady()
+                // yt-dlp also saves back any cookies YouTube changes.
+                val req = YoutubeDLRequest(Account.RECOMMENDED_FEED)
+                    .addOption("-J").addOption("--flat-playlist").addOption("--no-warnings")
+                    .addOption("-I", "1:$RECOMMENDED_RESULTS").addOption("--cookies", cookies.absolutePath)
+                val found = Formats.parseSearch(JSONObject(YoutubeDL.getInstance().execute(req).out))
+                // Signed out meanwhile.
+                if (!_signedIn.value) return@withLock
+                // YouTube can end a session; yt-dlp then saves the cookies without the account.
+                if (!runCatching { Account.signedIn(cookies.readText()) }.getOrDefault(false)) {
+                    signOut()
+                    _recsNote.value = "YouTube ended the sign-in. Sign in again to see your recommendations."
+                    return@withLock
+                }
+                val gen = ++recsGen
+                _recs.value = found
+                _recsNote.value = if (found.isEmpty()) {
+                    "YouTube has no recommendations for this account yet. They come from what you watch on YouTube with watch history on."
+                } else ""
+                fillDetails(found, _recs) { recsGen == gen }
+            } catch (e: Exception) {
+                _recsNote.value = "Couldn't get your recommendations: ${cleanError(e.message)}. Updating yt-dlp often fixes this."
+            } finally {
+                _recsLoading.value = false
+            }
+        }
     }
 
     private suspend fun ensureReady() = initLock.withLock {
@@ -119,7 +167,7 @@ class YouTube(private val context: Context, private val library: Library, privat
                 val gen = ++searchGen
                 _hits.value = found
                 _status.value = if (found.isEmpty()) "No videos found." else ""
-                fillDetails(gen, found)
+                fillDetails(found, _hits) { searchGen == gen }
             } catch (e: Exception) {
                 _status.value = "Search failed: ${cleanError(e.message)}. Updating yt-dlp often fixes this."
             } finally {
@@ -129,12 +177,12 @@ class YouTube(private val context: Context, private val library: Library, privat
     }
 
     /** Fills in channels and views a few at a time, top results first. */
-    private fun fillDetails(gen: Int, found: List<YtHit>) {
+    private fun fillDetails(found: List<YtHit>, into: MutableStateFlow<List<YtHit>>, current: () -> Boolean) {
         found.indices.groupBy { it % DETAIL_WORKERS }.values.forEach { part ->
             scope.launch(Dispatchers.IO) {
                 fun apply(line: String) {
                     val (id, channel, views) = Formats.parseDetails(line) ?: return
-                    if (searchGen == gen) _hits.update { l -> l.map { if (it.id == id) it.withDetails(channel, views) else it } }
+                    if (current()) into.update { l -> l.map { if (it.id == id) it.withDetails(channel, views) else it } }
                 }
                 val req = YoutubeDLRequest(part.map { found[it].url })
                     .addOption("--skip-download").addOption("--ignore-no-formats-error").addOption("--no-warnings")
@@ -244,6 +292,7 @@ class YouTube(private val context: Context, private val library: Library, privat
         private const val KEY_UPDATED = "ytdlp_updated"
         private const val UPDATE_EVERY_MS = 7L * 24 * 60 * 60 * 1000
         private const val SEARCH_RESULTS = 20
+        private const val RECOMMENDED_RESULTS = 30
         /** yt-dlp runs that look up search results' channels and views at the same time. */
         private const val DETAIL_WORKERS = 2
 

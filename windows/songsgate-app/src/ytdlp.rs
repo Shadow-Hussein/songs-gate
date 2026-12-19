@@ -14,6 +14,7 @@ const DOWNLOAD_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/dow
 const FFMPEG_URL: &str =
     "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl-shared.zip";
 const SEARCH_RESULTS: usize = 20;
+const RECOMMENDED_RESULTS: usize = 30;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Clone, Debug)]
@@ -167,6 +168,23 @@ impl YtDlp {
             .command()
             .args(["-J", "--flat-playlist", "--no-warnings"])
             .arg(format!("ytsearch{SEARCH_RESULTS}:{query}"))
+            .output()
+            .await?;
+        if !out.status.success() {
+            bail!("{}", last_error(&out.stderr));
+        }
+        let v: serde_json::Value = serde_json::from_slice(&out.stdout).context("unexpected yt-dlp output")?;
+        Ok(youtube::parse_search(&v))
+    }
+
+    /// The signed-in user's YouTube recommendations. yt-dlp also saves back any cookies YouTube changes.
+    pub async fn recommended(&self, cookies: &Path) -> Result<Vec<Hit>> {
+        self.ensure().await?;
+        let out = self
+            .command()
+            .args(["-J", "--flat-playlist", "--no-warnings", "-I", &format!("1:{RECOMMENDED_RESULTS}"), "--cookies"])
+            .arg(cookies)
+            .arg(youtube::RECOMMENDED_FEED)
             .output()
             .await?;
         if !out.status.success() {

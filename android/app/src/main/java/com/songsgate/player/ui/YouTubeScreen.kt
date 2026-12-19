@@ -1,8 +1,11 @@
 package com.songsgate.player.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,13 +17,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,7 +50,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,6 +71,12 @@ import com.songsgate.player.yt.YtProbe
 /** A link whose file types are being offered; [title] is shown while it is looked up. */
 private data class PickFor(val url: String, val title: String)
 
+/** [ForYou] is the signed-in user's recommendations. */
+private enum class YtTab { ForYou, Results, Downloads }
+
+/** YouTube's own red, so signing in stands out from the app's other buttons. */
+private val YouTubeRed = Color(0xFFFF0033)
+
 @Composable
 fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
     val hits by app.youtube.hits.collectAsStateWithLifecycle()
@@ -69,9 +85,12 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
     val status by app.youtube.status.collectAsStateWithLifecycle()
     val version by app.youtube.version.collectAsStateWithLifecycle()
     val signedIn by app.youtube.signedIn.collectAsStateWithLifecycle()
+    val recs by app.youtube.recs.collectAsStateWithLifecycle()
+    val recsLoading by app.youtube.recsLoading.collectAsStateWithLifecycle()
+    val recsNote by app.youtube.recsNote.collectAsStateWithLifecycle()
     var signingIn by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var sub by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf(YtTab.Results) }
     var pickFor by remember { mutableStateOf<PickFor?>(null) }
     val focus = LocalFocusManager.current
 
@@ -83,7 +102,7 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
             pickFor = PickFor(q, "")
             query = ""
         } else {
-            sub = 0
+            tab = YtTab.Results
             app.youtube.search(q)
         }
     }
@@ -92,9 +111,19 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         sharedUrl.value?.let { pickFor = PickFor(it, ""); sharedUrl.value = null }
     }
     LaunchedEffect(Unit) { app.youtube.loadVersion() }
+    LaunchedEffect(signedIn) {
+        if (signedIn) {
+            if (app.youtube.recs.value.isEmpty()) app.youtube.loadRecommended()
+            if (app.youtube.hits.value.isEmpty()) tab = YtTab.ForYou
+        } else if (tab == YtTab.ForYou) {
+            tab = YtTab.Results
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
-        Header("YouTube")
+        Header("YouTube") {
+            YtAccountButton(signedIn, onSignIn = { signingIn = true }, onSignOut = { app.youtube.signOut() })
+        }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 query, { query = it }, singleLine = true, placeholder = { Text("Search, or paste a link") },
@@ -108,11 +137,39 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         if (status.isNotEmpty()) {
             Text(status, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
         }
-        PrimaryTabRow(selectedTabIndex = sub, modifier = Modifier.padding(top = 4.dp)) {
-            Tab(selected = sub == 0, onClick = { sub = 0 }, text = { Text("Results") })
-            Tab(selected = sub == 1, onClick = { sub = 1 }, text = { Text(if (items.isEmpty()) "Downloads" else "Downloads (${items.size})") })
+        val tabs = if (signedIn) YtTab.entries else listOf(YtTab.Results, YtTab.Downloads)
+        PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.padding(top = 4.dp)) {
+            tabs.forEach { t ->
+                Tab(selected = tab == t, onClick = { tab = t }, text = {
+                    Text(
+                        when (t) {
+                            YtTab.ForYou -> "For you"
+                            YtTab.Results -> "Results"
+                            YtTab.Downloads -> if (items.isEmpty()) "Downloads" else "Downloads (${items.size})"
+                        },
+                    )
+                })
+            }
         }
-        if (sub == 0) {
+        if (tab == YtTab.ForYou) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Recommended for you", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = { app.youtube.loadRecommended() }, enabled = !recsLoading) { Icon(Icons.Filled.Refresh, "Refresh") }
+            }
+            if (recsLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            if (recsNote.isNotEmpty()) {
+                Text(recsNote, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (recs.isEmpty()) {
+                Box(Modifier.weight(1f)) {
+                    if (recsNote.isEmpty()) Empty(if (recsLoading) "Getting your recommendations…" else "What YouTube recommends for you shows here.")
+                }
+            } else {
+                LazyColumn(Modifier.weight(1f)) {
+                    items(recs, key = { it.id }) { h -> HitRow(h) { pickFor = PickFor(h.url, h.title) } }
+                }
+            }
+        } else if (tab == YtTab.Results) {
             if (hits.isEmpty()) {
                 // Weighted so the yt-dlp and account bar below stays on screen.
                 Box(Modifier.weight(1f)) { Empty("Search for a song or paste a link. Pick a result to choose its file type and quality. Downloads sync to your PC.") }
@@ -141,15 +198,10 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                (if (version.isEmpty()) "yt-dlp" else "yt-dlp $version") + if (signedIn) " · Signed in" else "",
+                if (version.isEmpty()) "yt-dlp" else "yt-dlp $version",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { app.youtube.update() }) { Text("Update yt-dlp") }
-            if (signedIn) {
-                TextButton(onClick = { app.youtube.signOut() }) { Text("Sign out") }
-            } else {
-                TextButton(onClick = { signingIn = true }) { Text("Sign in") }
-            }
         }
     }
 
@@ -161,7 +213,7 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         FormatSheet(app, p, onDismiss = { pickFor = null }) { probe, index ->
             app.youtube.download(p.url, probe, probe.choices[index])
             pickFor = null
-            sub = 1
+            tab = YtTab.Downloads
         }
     }
 }
@@ -181,6 +233,43 @@ private fun HitRow(h: YtHit, onClick: () -> Unit) {
             }
             if (h.info.isNotEmpty()) {
                 Text(h.info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        IconButton(onClick = onClick) { Icon(Icons.Filled.Download, "Download", tint = MaterialTheme.colorScheme.primary) }
+    }
+}
+
+/** A red YouTube-style "Sign in" button, or once signed in, the account with "Sign out". */
+@Composable
+private fun YtAccountButton(signedIn: Boolean, onSignIn: () -> Unit, onSignOut: () -> Unit) {
+    if (!signedIn) {
+        Button(
+            onClick = onSignIn,
+            modifier = Modifier.padding(end = 8.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = YouTubeRed, contentColor = Color.White),
+            contentPadding = PaddingValues(start = 6.dp, end = 16.dp),
+        ) {
+            Box(Modifier.size(26.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.PlayArrow, null, tint = YouTubeRed, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("Sign in", fontWeight = FontWeight.Bold)
+        }
+    } else {
+        Surface(
+            modifier = Modifier.padding(end = 8.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, YouTubeRed.copy(alpha = 0.5f)),
+        ) {
+            Row(Modifier.padding(start = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(YouTubeRed), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Person, "Signed in to YouTube", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                TextButton(
+                    onClick = onSignOut,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Sign out", fontWeight = FontWeight.SemiBold) }
             }
         }
     }

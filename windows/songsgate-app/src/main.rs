@@ -64,6 +64,13 @@ struct Paths {
     webview: PathBuf,
 }
 
+/// What the YouTube page's results list shows.
+enum Listing {
+    Search(String),
+    /// The signed-in user's recommendations.
+    ForYou,
+}
+
 /// Runs when the user confirms a question.
 type OnYes = Box<dyn FnOnce(&App)>;
 
@@ -355,6 +362,8 @@ fn wire(ui: &AppWindow) {
     ui.on_update_ytdlp(|| with_app(|a| a.update_ytdlp()));
     ui.on_yt_sign_in(|| with_app(|a| a.yt_sign_in()));
     ui.on_yt_sign_out(|| with_app(|a| a.yt_sign_out()));
+    ui.on_yt_for_you(|| with_app(|a| a.yt_list(Listing::ForYou)));
+    ui.on_show_youtube(|| with_app(|a| a.show_youtube()));
     ui.on_choose_library_folder(|| with_app(|a| a.choose_library_folder()));
     ui.on_open_library_folder(|| {
         with_app(|a| {
@@ -1417,7 +1426,7 @@ impl App {
         // WebView2 runs the message loop while it starts, so the window is taken out of its cell
         // meanwhile (as in `check_sign_in`).
         let Some(mut s) = self.sign_in.borrow_mut().take() else { return };
-        match s.attach(|| post(|a| a.check_sign_in())) {
+        match s.attach(|url| post(move |a| a.check_sign_in(&url))) {
             Ok(false) if tries < 100 => {
                 Timer::single_shot(Duration::from_millis(50), move || with_app(|a| a.attach_sign_in(tries + 1)));
             }
@@ -1434,16 +1443,22 @@ impl App {
         }
     }
 
-    /// Saves the sign-in once the page has reached YouTube signed in.
-    fn check_sign_in(&self) {
+    /// Saves the sign-in once the page has reached YouTube signed in, from the page with no scripts.
+    fn check_sign_in(&self, url: &str) {
         // Reading cookies runs the message loop, so take the window out first: a click handled
         // meanwhile then can't find the cell borrowed.
         let Some(s) = self.sign_in.borrow_mut().take() else { return };
-        let Some(file) = s.cookie_file() else {
-            if !s.closed() {
-                *self.sign_in.borrow_mut() = Some(s);
+        let file = match s.cookie_file() {
+            Some(file) if url.starts_with(youtube::PARK_URL) => file,
+            signed_in => {
+                if signed_in.is_some() {
+                    s.park();
+                }
+                if !s.closed() {
+                    *self.sign_in.borrow_mut() = Some(s);
+                }
+                return;
             }
-            return;
         };
         let _ = s.window.hide();
         drop(s);
@@ -1451,6 +1466,7 @@ impl App {
             Ok(()) => {
                 self.ui().set_yt_signed_in(true);
                 self.toast("Signed in to YouTube");
+                self.yt_list(Listing::ForYou);
             }
             Err(e) => self.toast(format!("Couldn't save the sign-in: {e}")),
         }
@@ -1460,7 +1476,16 @@ impl App {
         match std::fs::remove_file(&self.paths.cookies) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => self.toast(format!("Couldn't sign out: {e}")),
             _ => {
-                self.ui().set_yt_signed_in(false);
+                let ui = self.ui();
+                ui.set_yt_signed_in(false);
+                if ui.get_yt_heading().starts_with("Recommended") {
+                    self.state.borrow_mut().search_gen += 1;
+                    self.state.borrow_mut().hits.clear();
+                    self.results.set_vec(Vec::new());
+                    ui.set_yt_heading("".into());
+                    ui.set_yt_searching(false);
+                    ui.set_yt_status("".into());
+                }
                 self.toast("Signed out of YouTube");
             }
         }
@@ -1488,7 +1513,15 @@ impl App {
             self.ui().set_yt_query("".into());
             self.open_picker(text, String::new());
         } else {
-            self.yt_search(text);
+            self.yt_list(Listing::Search(text));
+        }
+    }
+
+    /// Shows the signed-in user's recommendations when the YouTube page opens with nothing on it.
+    fn show_youtube(&self) {
+        let ui = self.ui();
+        if ui.get_yt_signed_in() && self.results.row_count() == 0 && !ui.get_yt_searching() {
+            self.yt_list(Listing::ForYou);
         }
     }
 
@@ -1496,24 +1529,55 @@ impl App {
         if self.yt.installed() { doing.into() } else { "Getting yt-dlp (first time only)…".into() }
     }
 
-    fn yt_search(&self, query: String) {
+    /// Fills the results with a search or the user's recommendations.
+    fn yt_list(&self, what: Listing) {
         let token = {
             let mut st = self.state.borrow_mut();
             st.search_gen += 1;
             st.search_gen
         };
-        self.ui().set_yt_status(self.first_use_note("Searching…"));
-        self.ui().set_yt_searching(true);
+        let for_you = matches!(what, Listing::ForYou);
+        let ui = self.ui();
+        ui.set_yt_status(self.first_use_note(if for_you { "Getting your recommendations…" } else { "Searching…" }));
+        ui.set_yt_searching(true);
+        ui.set_yt_heading(match &what {
+            Listing::ForYou => "Recommended for you".into(),
+            Listing::Search(q) => format!("Results for \u{201c}{q}\u{201d}").into(),
+        });
         let yt = self.yt.clone();
         let thumbs = self.paths.thumbs.clone();
+        let cookies = self.paths.cookies.clone();
         self.rt.spawn(async move {
-            let res = yt.search(&query).await;
+            let res = match &what {
+                Listing::Search(q) => yt.search(q).await,
+                Listing::ForYou => yt.recommended(&cookies).await,
+            };
+            // YouTube can end a session; yt-dlp then saves the cookies without the account.
+            let still_signed_in = !for_you
+                || tokio::fs::read_to_string(&cookies).await.is_ok_and(|t| youtube::signed_in(&t));
             let hits = match res {
-                Ok(h) => h,
+                Ok(h) if still_signed_in => h,
+                Ok(_) => {
+                    return post(move |a| {
+                        // Signed out, or another listing started, meanwhile.
+                        if a.state.borrow().search_gen != token || !a.ui().get_yt_signed_in() {
+                            return;
+                        }
+                        let _ = std::fs::remove_file(&a.paths.cookies);
+                        a.ui().set_yt_signed_in(false);
+                        a.ui().set_yt_searching(false);
+                        a.ui().set_yt_heading("".into());
+                        a.ui().set_yt_status("YouTube ended the sign-in. Sign in again to see your recommendations.".into());
+                    });
+                }
                 Err(e) => {
                     return post(move |a| {
+                        if a.state.borrow().search_gen != token {
+                            return;
+                        }
                         a.ui().set_yt_searching(false);
-                        a.ui().set_yt_status(format!("Search failed: {e}. Updating yt-dlp often fixes this.").into());
+                        let what = if for_you { "Couldn't get your recommendations" } else { "Search failed" };
+                        a.ui().set_yt_status(format!("{what}: {e}. Updating yt-dlp often fixes this.").into());
                     });
                 }
             };
@@ -1530,7 +1594,14 @@ impl App {
                 }
                 let ui = a.ui();
                 ui.set_yt_searching(false);
-                ui.set_yt_status(if hits.is_empty() { "No videos found." } else { "" }.into());
+                ui.set_yt_status(
+                    match (hits.is_empty(), for_you) {
+                        (false, _) => "",
+                        (true, false) => "No videos found.",
+                        (true, true) => "YouTube has no recommendations for this account yet. They come from what you watch on YouTube with watch history on.",
+                    }
+                    .into(),
+                );
                 a.results.set_vec(
                     hits.iter()
                         .map(|h| ResultItem {

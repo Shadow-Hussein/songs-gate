@@ -19,6 +19,16 @@ object Account {
     /** Google's sign-in page, which goes on to YouTube once the user has signed in. */
     const val SIGN_IN_URL = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3D%252F"
 
+    /**
+     * A YouTube page with no scripts. The sign-in page goes here before its cookies are saved:
+     * YouTube's own pages swap in new cookies now and then, and once the saved copy is out of date,
+     * Google ends the session.
+     */
+    const val PARK_URL = "https://www.youtube.com/robots.txt"
+
+    /** yt-dlp's name for the signed-in user's home page recommendations. */
+    const val RECOMMENDED_FEED = ":ytrec"
+
     /** The cookie yt-dlp checks to treat a cookies file as signed in, or one of its variants. */
     private val AUTH_COOKIES = setOf("SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID")
 

@@ -40,8 +40,8 @@ impl SignIn {
     }
 
     /// Puts Google's sign-in page in the window. `Ok(false)`: the native window isn't made yet,
-    /// so try again shortly. `reached_youtube` runs each time a YouTube page finishes loading.
-    pub fn attach(&mut self, reached_youtube: impl Fn() + 'static) -> Result<bool> {
+    /// so try again shortly. `reached_youtube` gets each YouTube page that finishes loading.
+    pub fn attach(&mut self, reached_youtube: impl Fn(String) + 'static) -> Result<bool> {
         let w = self.window.window();
         let handle = w.window_handle();
         if handle.window_handle().is_err() {
@@ -59,12 +59,19 @@ impl SignIn {
             })
             .with_on_page_load_handler(move |event, url| {
                 if matches!(event, wry::PageLoadEvent::Finished) && youtube::is_youtube_page(&url) {
-                    reached_youtube();
+                    reached_youtube(url);
                 }
             })
             .build_as_child(&handle)?;
         self.webview = Some(webview);
         Ok(true)
+    }
+
+    /// Goes to a YouTube page with no scripts, where the cookies stay put while they are saved.
+    pub fn park(&self) {
+        if let Some(w) = &self.webview {
+            let _ = w.load_url(youtube::PARK_URL);
+        }
     }
 
     /// The cookies file to save, once the page is signed in to YouTube.

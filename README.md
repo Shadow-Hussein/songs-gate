@@ -5,7 +5,7 @@ An audio player for Windows and Android that keeps your songs and playlists the 
 - **Plays audio only.** Video files (mp4, mkv, webm, mov) play as sound; no video is ever shown.
 - **Syncs over your home Wi-Fi.** The PC app is the hub and the phone syncs with it directly. No cloud, no account.
 - **Full two-way mirror.** Every song file and playlist ends up on both devices. Deleting a song or playlist on one deletes it on the other. When the same playlist is changed on both, the later change wins.
-- **Downloads from YouTube.** Search by title (results show the thumbnail, channel, views and length) or paste a video or playlist link, then pick the file type and quality: M4A, MP3 or Opus audio, or MP4 or WebM video, each with its size. A playlist link also creates a matching playlist, and pasting it again later only fetches the new videos.
+- **Downloads from YouTube.** Sign in to see what YouTube recommends for you, search by title (results show the thumbnail, channel, views and length) or paste a video or playlist link, then pick the file type and quality: M4A, MP3 or Opus audio, or MP4 or WebM video, each with its size. A playlist link also creates a matching playlist, and pasting it again later only fetches the new videos.
 
 | | Windows | Android |
 |---|---|---|
@@ -71,7 +71,7 @@ Video files play as sound in Songs;Gate like any other video, and every format o
 
 MP3 and most video choices need [ffmpeg](https://ffmpeg.org) to convert or join video and sound. The Android app includes it. On Windows the app uses ffmpeg from the `PATH`, or downloads yt-dlp's build (about 90 MB) the first time you pick a choice that needs it; with ffmpeg, downloads also get tags and, for M4A, MP3 and MP4, cover art embedded.
 
-**Sign in to YouTube** (at the bottom of the YouTube page) opens Google's sign-in page in the app: on Windows in a WebView2 window, on the phone in a full-screen page. Once you are signed in it closes by itself and the YouTube page shows **Signed in**. Each device signs in on its own; the sign-in isn't synced. The app keeps only YouTube's cookies, in a file in its own data folder that yt-dlp can read, and **Sign out** deletes that file. Searches and downloads don't use the sign-in yet. yt-dlp's authors warn that using an account's cookies with yt-dlp can get the account flagged, so it is only used for features that need it.
+**Sign in to YouTube** (the red button at the top of the YouTube page) opens Google's sign-in page in the app: on Windows in a WebView2 window, on the phone in a full-screen page. Once you are signed in it closes by itself, and the YouTube page shows what YouTube recommends for you: under **Recommended for you** on the PC (the **For you** button brings it back after a search), and in the **For you** tab on the phone. Each video has a download button, like search results. Each device signs in on its own; the sign-in isn't synced. The app keeps only YouTube's cookies, in a file in its own data folder that yt-dlp reads, and **Sign out** deletes that file. Only the recommendations use the sign-in; searches and downloads don't. If YouTube ends the session, the app says so and asks you to sign in again. yt-dlp's authors warn that using an account's cookies with yt-dlp can get the account flagged.
 
 ## Building
 

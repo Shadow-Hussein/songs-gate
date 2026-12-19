@@ -51,7 +51,13 @@ fun SignInDialog(onCookies: (String?) -> Boolean, onDismiss: () -> Unit) {
                             webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView, url: String) {
                                     if (!Account.isYouTubePage(url)) return
-                                    if (save(CookieManager.getInstance().getCookie("https://www.youtube.com"))) dismiss()
+                                    val cookies = CookieManager.getInstance().getCookie("https://www.youtube.com")
+                                    if (url.startsWith(Account.PARK_URL)) {
+                                        if (save(cookies)) dismiss()
+                                    } else if (Account.signedIn(Account.cookieFile(Account.fromCookieHeader(cookies, 0)))) {
+                                        // Save from a page with no scripts, so the cookies don't change meanwhile.
+                                        view.loadUrl(Account.PARK_URL)
+                                    }
                                 }
                             }
                             // Start signed out, so this always shows the sign-in page.
