@@ -258,23 +258,43 @@ pub struct Hit {
     pub thumbnail: String,
     pub views: Option<u64>,
     pub duration: Option<f64>,
+    /// YouTube's category, e.g. "Music"; empty until a details lookup finds it.
+    pub category: String,
 }
 
 /// What `yt-dlp -O` prints per video to fill in a search result: flat searches no longer carry
-/// the channel or the views.
-pub const DETAILS_TEMPLATE: &str = "%(id)s\t%(channel,uploader|)s\t%(view_count|)s";
+/// the channel, the views or the category.
+pub const DETAILS_TEMPLATE: &str = "%(id)s\t%(channel,uploader|)s\t%(view_count|)s\t%(categories.0|)s";
 
-/// The video id, channel and views from one line printed with [`DETAILS_TEMPLATE`].
-pub fn parse_details(line: &str) -> Option<(String, String, Option<u64>)> {
+/// What a details lookup found about one video.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Details {
+    pub id: String,
+    pub channel: String,
+    pub views: Option<u64>,
+    pub category: String,
+}
+
+/// The details in one line printed with [`DETAILS_TEMPLATE`].
+pub fn parse_details(line: &str) -> Option<Details> {
     let mut p = line.trim_end_matches(['\r', '\n']).split('\t');
     let id = p.next()?.trim();
     let channel = p.next()?.trim();
     let views = p.next()?.trim().parse().ok();
+    let category = p.next().unwrap_or("").trim();
     if id.is_empty() {
         return None;
     }
-    let channel = if channel == "NA" { "" } else { channel };
-    Some((id.to_string(), channel.to_string(), views))
+    let na = |s: &str| if s == "NA" { String::new() } else { s.to_string() };
+    Some(Details { id: id.to_string(), channel: na(channel), views, category: na(category) })
+}
+
+/// The category YouTube gives songs and music videos.
+const MUSIC_CATEGORY: &str = "Music";
+
+/// Whether a video is a song, so For you can leave out everything else. Shorts are clips, not songs.
+pub fn is_song(url: &str, category: &str) -> bool {
+    category == MUSIC_CATEGORY && !url.contains("/shorts/")
 }
 
 fn info_text(views: Option<u64>, duration: Option<f64>) -> String {
@@ -290,14 +310,21 @@ fn info_text(views: Option<u64>, duration: Option<f64>) -> String {
 
 impl Hit {
     /// Adds what a details lookup found, keeping what the search already had.
-    pub fn add_details(&mut self, channel: &str, views: Option<u64>) {
-        if !channel.is_empty() {
-            self.channel = channel.to_string();
+    pub fn add_details(&mut self, d: &Details) {
+        if !d.channel.is_empty() {
+            self.channel = d.channel.clone();
         }
-        if views.is_some() {
-            self.views = views;
+        if d.views.is_some() {
+            self.views = d.views;
+        }
+        if !d.category.is_empty() {
+            self.category = d.category.clone();
         }
         self.info = info_text(self.views, self.duration);
+    }
+
+    pub fn is_song(&self) -> bool {
+        is_song(&self.url, &self.category)
     }
 }
 
@@ -338,6 +365,7 @@ pub fn parse_search(v: &Value) -> Vec<Hit> {
                 thumbnail,
                 views,
                 duration,
+                category: String::new(),
             })
         })
         .collect()
@@ -510,16 +538,25 @@ mod tests {
         let t = vectors();
         let mut hits = parse_search(&t["search"]);
         for c in t["details"].as_array().unwrap() {
-            let (id, channel, views) = parse_details(c["line"].as_str().unwrap()).unwrap();
-            assert_eq!(id, s(c, "id"));
-            assert_eq!(channel, s(c, "channel"));
-            assert_eq!(views, c["views"].as_u64());
-            let hit = hits.iter_mut().find(|h| h.id == id).unwrap();
-            hit.add_details(&channel, views);
+            let d = parse_details(c["line"].as_str().unwrap()).unwrap();
+            assert_eq!(d.id, s(c, "id"));
+            assert_eq!(d.channel, s(c, "channel"));
+            assert_eq!(d.views, c["views"].as_u64());
+            assert_eq!(d.category, s(c, "category"));
+            let hit = hits.iter_mut().find(|h| h.id == d.id).unwrap();
+            hit.add_details(&d);
             assert_eq!(hit.channel, s(c, "then_channel"));
             assert_eq!(hit.info, s(c, "then_info"));
+            assert_eq!(hit.is_song(), c["then_song"].as_bool().unwrap());
         }
         assert_eq!(parse_details("\tx\t1"), None);
+    }
+
+    #[test]
+    fn tells_songs_from_other_videos() {
+        for c in vectors()["songs"].as_array().unwrap() {
+            assert_eq!(is_song(s(c, "url"), s(c, "category")), c["song"].as_bool().unwrap(), "{c}");
+        }
     }
 
     #[test]

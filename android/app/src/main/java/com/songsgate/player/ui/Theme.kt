@@ -138,14 +138,21 @@ fun inkButtonColors() = ButtonDefaults.buttonColors(
 
 // The logo's mark (a gear for the dot, an eighth note for the comma) and brush line, as paths.
 private const val GEAR = "M-14.0,-8.5 L-10.9,-11.6 L-9.0,-11.1 L-8.2,-6.7 L-6.6,-5.4 L-2.1,-5.4 L-1.2,-3.7 L-3.7,-0.0 L-3.5,2.0 L-0.4,5.1 L-0.9,7.0 L-5.3,7.8 L-6.6,9.4 L-6.6,13.9 L-8.3,14.8 L-12.0,12.3 L-14.0,12.5 L-17.1,15.6 L-19.0,15.1 L-19.8,10.7 L-21.4,9.4 L-25.9,9.4 L-26.8,7.7 L-24.3,4.0 L-24.5,2.0 L-27.6,-1.1 L-27.1,-3.0 L-22.7,-3.8 L-21.4,-5.4 L-21.4,-9.9 L-19.7,-10.8 L-16.0,-8.3Z M-9.8,2 A4.2,4.2 0 1 1 -18.2,2 A4.2,4.2 0 1 1 -9.8,2Z"
-private const val NOTE = "M-15.876,55.287 A13,9.5 -24 1,0 7.876,44.713 A13,9.5 -24 1,0 -15.876,55.287Z M5.5,48 L12.5,46 L12.5,-14 L5.5,-14Z M5.5,-16 L12.5,-16 C14.0,-6 22,-2 27,8 C31,16 30,26 25,33 C27,24 24,16 18,12 C14,9 12.5,8 12.5,6Z M5,54 C5,66 -2,76 -13,82 C-6,74 -4,66 -5,58Z"
+// The note's head, stem, flag and tail, drawn one by one: in one path, pieces traced in opposite
+// directions cancel where they overlap and leave holes.
+private val NOTE = listOf(
+    "M-15.876,55.287 A13,9.5 -24 1,0 7.876,44.713 A13,9.5 -24 1,0 -15.876,55.287Z",
+    "M5.5,48 L12.5,46 L12.5,-14 L5.5,-14Z",
+    "M5.5,-16 L12.5,-16 C14.0,-6 22,-2 27,8 C31,16 30,26 25,33 C27,24 24,16 18,12 C14,9 12.5,8 12.5,6Z",
+    "M5,54 C5,66 -2,76 -13,82 C-6,74 -4,66 -5,58Z",
+)
 private const val BRUSH = "M0,6 C60,3 20,0 100,1.2 C220,2.4 120,0.6 200,5 C110,8.4 180,10.2 100,9 C-40,7.8 90,9.6 0,6Z"
 
 private fun path(d: String, evenOdd: Boolean = false): Path =
     PathParser().parsePathString(d).toPath().apply { if (evenOdd) fillType = PathFillType.EvenOdd }
 
 private val gearPath by lazy { path(GEAR, evenOdd = true) }
-private val notePath by lazy { path(NOTE) }
+private val notePaths by lazy { NOTE.map { path(it) } }
 private val brushPath by lazy { path(BRUSH) }
 
 /** The semicolon mark, `height` tall. */
@@ -157,7 +164,7 @@ fun Mark(height: Dp, modifier: Modifier = Modifier) {
         scale(k, k, pivot = androidx.compose.ui.geometry.Offset.Zero) {
             translate(30f, 18f) {
                 drawPath(gearPath, ink)
-                drawPath(notePath, ink)
+                notePaths.forEach { drawPath(it, ink) }
             }
         }
     }

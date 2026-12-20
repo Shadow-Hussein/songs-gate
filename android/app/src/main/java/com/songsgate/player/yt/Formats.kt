@@ -40,13 +40,23 @@ data class YtHit(
     val thumbnail: String,
     val views: Long? = null,
     val duration: Double? = null,
+    /** YouTube's category, e.g. "Music"; empty until a details lookup finds it. */
+    val category: String = "",
 ) {
     /** Adds what a details lookup found, keeping what the search already had. */
-    fun withDetails(channel: String, views: Long?): YtHit {
-        val v = views ?: this.views
-        return copy(channel = channel.ifEmpty { this.channel }, views = v, info = Formats.info(v, duration))
+    fun withDetails(d: YtDetails): YtHit {
+        val v = d.views ?: views
+        return copy(
+            channel = d.channel.ifEmpty { channel }, views = v, info = Formats.info(v, duration),
+            category = d.category.ifEmpty { category },
+        )
     }
+
+    val isSong get() = Formats.isSong(url, category)
 }
+
+/** What a details lookup found about one video. */
+data class YtDetails(val id: String, val channel: String, val views: Long?, val category: String)
 
 object Formats {
     private val MP3_RATES = listOf(320L, 192L, 128L)
@@ -160,19 +170,25 @@ object Formats {
 
     /**
      * What `yt-dlp -O` prints per video to fill in a search result: flat searches no longer carry
-     * the channel or the views.
+     * the channel, the views or the category.
      */
-    const val DETAILS_TEMPLATE = "%(id)s\t%(channel,uploader|)s\t%(view_count|)s"
+    const val DETAILS_TEMPLATE = "%(id)s\t%(channel,uploader|)s\t%(view_count|)s\t%(categories.0|)s"
 
-    /** The video id, channel and views from one line printed with [DETAILS_TEMPLATE]. */
-    fun parseDetails(line: String): Triple<String, String, Long?>? {
+    /** The details in one line printed with [DETAILS_TEMPLATE]. */
+    fun parseDetails(line: String): YtDetails? {
         val p = line.trimEnd('\r', '\n').split('\t')
         if (p.size < 3) return null
         val id = p[0].trim()
         if (id.isEmpty()) return null
-        val channel = p[1].trim().takeIf { it != "NA" } ?: ""
-        return Triple(id, channel, p[2].trim().toLongOrNull())
+        fun na(s: String) = s.trim().takeIf { it != "NA" } ?: ""
+        return YtDetails(id, na(p[1]), p[2].trim().toLongOrNull(), na(p.getOrElse(3) { "" }))
     }
+
+    /** The category YouTube gives songs and music videos. */
+    private const val MUSIC_CATEGORY = "Music"
+
+    /** Whether a video is a song, so For you can leave out everything else. Shorts are clips, not songs. */
+    fun isSong(url: String, category: String) = category == MUSIC_CATEGORY && "/shorts/" !in url
 
     fun info(viewCount: Long?, seconds: Double?): String = listOfNotNull(
         viewCount?.let { views(it) },

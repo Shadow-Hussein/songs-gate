@@ -7,6 +7,7 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -53,6 +54,8 @@ class YouTube(private val context: Context, private val library: Library, privat
     val recsNote: StateFlow<String> = _recsNote
     private val recsLock = Mutex()
     @Volatile private var recsGen = 0
+    /** Everything YouTube recommended, in its order; only the songs among it show in [recs]. */
+    private val recsFound = mutableListOf<YtHit>()
 
     /** The YouTube sign-in, as a cookies file for yt-dlp. */
     private val cookies = File(context.filesDir, "youtube-cookies.txt")
@@ -72,9 +75,20 @@ class YouTube(private val context: Context, private val library: Library, privat
         cookies.delete()
         _signedIn.value = false
         recsGen++
+        synchronized(recsFound) { recsFound.clear() }
         _recs.value = emptyList()
         _recsNote.value = ""
     }
+
+    /** Takes a video out of For you once it is in the library. */
+    private fun dropRec(videoId: String) = synchronized(recsFound) {
+        recsFound.removeAll { it.id == videoId }
+        _recs.update { l -> l.filter { it.id != videoId } }
+    }
+
+    /** The YouTube videos in the library, by the "[id]" that ends their file names. */
+    private fun libraryVideoIds(): Set<String> =
+        library.db.tracks().mapNotNullTo(HashSet()) { Formats.fileVideoId(it.track.fileName) }
 
     /** Loads the signed-in user's recommendations into [recs]. */
     fun loadRecommended() = scope.launch(Dispatchers.IO) {
@@ -98,11 +112,31 @@ class YouTube(private val context: Context, private val library: Library, privat
                     return@withLock
                 }
                 val gen = ++recsGen
-                _recs.value = found
-                _recsNote.value = if (found.isEmpty()) {
-                    "YouTube has no recommendations for this account yet. They come from what you watch on YouTube with watch history on."
-                } else ""
-                fillDetails(found, _recs) { recsGen == gen }
+                // Songs already in the library aren't worth recommending.
+                val have = libraryVideoIds()
+                val fresh = found.filter { it.id !in have }
+                synchronized(recsFound) {
+                    recsFound.clear()
+                    recsFound.addAll(fresh)
+                    _recs.value = emptyList()
+                }
+                _recsNote.value = ""
+                // Only songs show, as the lookups find them, in YouTube's order.
+                lookUpDetails(fresh, REC_DETAIL_WORKERS) { d ->
+                    synchronized(recsFound) {
+                        val i = recsFound.indexOfFirst { it.id == d.id }
+                        if (recsGen != gen || i < 0 || recsFound[i].isSong) return@synchronized
+                        recsFound[i] = recsFound[i].withDetails(d)
+                        if (recsFound[i].isSong) _recs.value = recsFound.filter { it.isSong }
+                    }
+                }
+                if (recsGen == gen) _recsNote.value = when {
+                    found.isEmpty() ->
+                        "YouTube has no recommendations for this account yet. They come from what you watch on YouTube with watch history on."
+                    _recs.value.isEmpty() ->
+                        "YouTube isn't recommending any songs you don't already have right now. Listening to music on YouTube brings more."
+                    else -> ""
+                }
             } catch (e: Exception) {
                 _recsNote.value = "Couldn't get your recommendations: ${cleanError(e.message)}. Updating yt-dlp often fixes this."
             } finally {
@@ -167,7 +201,11 @@ class YouTube(private val context: Context, private val library: Library, privat
                 val gen = ++searchGen
                 _hits.value = found
                 _status.value = if (found.isEmpty()) "No videos found." else ""
-                fillDetails(found, _hits) { searchGen == gen }
+                scope.launch {
+                    lookUpDetails(found, DETAIL_WORKERS) { d ->
+                        if (searchGen == gen) _hits.update { l -> l.map { if (it.id == d.id) it.withDetails(d) else it } }
+                    }
+                }
             } catch (e: Exception) {
                 _status.value = "Search failed: ${cleanError(e.message)}. Updating yt-dlp often fixes this."
             } finally {
@@ -176,19 +214,18 @@ class YouTube(private val context: Context, private val library: Library, privat
         }
     }
 
-    /** Fills in channels and views a few at a time, top results first. */
-    private fun fillDetails(found: List<YtHit>, into: MutableStateFlow<List<YtHit>>, current: () -> Boolean) {
-        found.indices.groupBy { it % DETAIL_WORKERS }.values.forEach { part ->
-            scope.launch(Dispatchers.IO) {
-                fun apply(line: String) {
-                    val (id, channel, views) = Formats.parseDetails(line) ?: return
-                    if (current()) into.update { l -> l.map { if (it.id == id) it.withDetails(channel, views) else it } }
+    /** Looks up channels, views and categories a few at a time, top results first; returns when all are done. */
+    private suspend fun lookUpDetails(found: List<YtHit>, workers: Int, onDetails: (YtDetails) -> Unit) = coroutineScope {
+        found.indices.groupBy { it % workers }.values.forEach { part ->
+            launch(Dispatchers.IO) {
+                fun onLine(line: String) {
+                    Formats.parseDetails(line)?.let(onDetails)
                 }
                 val req = YoutubeDLRequest(part.map { found[it].url })
                     .addOption("--skip-download").addOption("--ignore-no-formats-error").addOption("--no-warnings")
                     .addOption("-O", Formats.DETAILS_TEMPLATE)
-                runCatching { YoutubeDL.getInstance().execute(req, null) { _, _, line -> apply(line) } }
-                    .onSuccess { r -> r.out.lines().forEach { apply(it) } }
+                runCatching { YoutubeDL.getInstance().execute(req, null) { _, _, line -> onLine(line) } }
+                    .onSuccess { r -> r.out.lines().forEach { onLine(it) } }
             }
         }
     }
@@ -226,6 +263,7 @@ class YouTube(private val context: Context, private val library: Library, privat
                 if (existing != null) {
                     playlistId?.let { library.addToPlaylist(it, listOf(existing)) }
                     setItem(key, "Already in your library", 1f)
+                    dropRec(e.id)
                     skipped++
                     return@forEachIndexed
                 }
@@ -239,6 +277,7 @@ class YouTube(private val context: Context, private val library: Library, privat
                     val id = library.importFile(file, meta)
                     playlistId?.let { library.addToPlaylist(it, listOf(id)) }
                     setItem(key, if (existed) "Already in your library" else "Done", 1f)
+                    dropRec(e.id)
                     if (existed) skipped++ else ok++
                 } catch (ex: Exception) {
                     setItem(key, "Failed: ${cleanError(ex.message)}", 0f)
@@ -292,9 +331,12 @@ class YouTube(private val context: Context, private val library: Library, privat
         private const val KEY_UPDATED = "ytdlp_updated"
         private const val UPDATE_EVERY_MS = 7L * 24 * 60 * 60 * 1000
         private const val SEARCH_RESULTS = 20
-        private const val RECOMMENDED_RESULTS = 30
+        /** More than For you shows: only the songs among them are kept. */
+        private const val RECOMMENDED_RESULTS = 40
         /** yt-dlp runs that look up search results' channels and views at the same time. */
         private const val DETAIL_WORKERS = 2
+        /** The same for For you, which waits on its lookups to know which videos are songs. */
+        private const val REC_DETAIL_WORKERS = 3
 
         fun finishedMessage(ok: Int, skipped: Int, failed: Int): String {
             val parts = listOfNotNull(

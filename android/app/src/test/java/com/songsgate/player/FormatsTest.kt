@@ -61,16 +61,27 @@ class FormatsTest {
         val cases = vectors.getJSONArray("details")
         for (i in 0 until cases.length()) {
             val c = cases.getJSONObject(i)
-            val (id, channel, views) = Formats.parseDetails(c.getString("line"))!!
-            assertEquals(c.getString("id"), id)
-            assertEquals(c.getString("channel"), channel)
-            assertEquals(if (c.isNull("views")) null else c.getLong("views"), views)
-            val k = hits.indexOfFirst { it.id == id }
-            hits[k] = hits[k].withDetails(channel, views)
+            val d = Formats.parseDetails(c.getString("line"))!!
+            assertEquals(c.getString("id"), d.id)
+            assertEquals(c.getString("channel"), d.channel)
+            assertEquals(if (c.isNull("views")) null else c.getLong("views"), d.views)
+            assertEquals(c.getString("category"), d.category)
+            val k = hits.indexOfFirst { it.id == d.id }
+            hits[k] = hits[k].withDetails(d)
             assertEquals(c.getString("then_channel"), hits[k].channel)
             assertEquals(c.getString("then_info"), hits[k].info)
+            assertEquals(c.getBoolean("then_song"), hits[k].isSong)
         }
         assertEquals(null, Formats.parseDetails("\tx\t1"))
+    }
+
+    @Test
+    fun tellsSongsFromOtherVideos() {
+        val cases = vectors.getJSONArray("songs")
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            assertEquals(c.toString(), c.getBoolean("song"), Formats.isSong(c.getString("url"), c.getString("category")))
+        }
     }
 
     @Test

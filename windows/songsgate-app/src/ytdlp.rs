@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use anyhow::{Context, Result, anyhow, bail};
-use songsgate_core::youtube::{self, Choice, Hit};
+use songsgate_core::youtube::{self, Choice, Details, Hit};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 
@@ -14,7 +14,8 @@ const DOWNLOAD_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/dow
 const FFMPEG_URL: &str =
     "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl-shared.zip";
 const SEARCH_RESULTS: usize = 20;
-const RECOMMENDED_RESULTS: usize = 30;
+/// More than For you shows: only the songs among them are kept.
+const RECOMMENDED_RESULTS: usize = 40;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Clone, Debug)]
@@ -194,15 +195,15 @@ impl YtDlp {
         Ok(youtube::parse_search(&v))
     }
 
-    /// Looks up the channel and views of `urls`, calling `found` as each one comes in.
-    pub async fn details(&self, urls: &[String], found: impl Fn(String, String, Option<u64>)) -> Result<()> {
+    /// Looks up the channel, views and category of `urls`, calling `found` as each one comes in.
+    pub async fn details(&self, urls: &[String], found: impl Fn(Details)) -> Result<()> {
         let mut c = self.command();
         c.args(["--skip-download", "--ignore-no-formats-error", "--no-warnings", "-O", youtube::DETAILS_TEMPLATE]).args(urls);
         let mut child = c.spawn().context("could not start yt-dlp")?;
         let mut lines = BufReader::new(child.stdout.take().unwrap()).split(b'\n');
         while let Some(raw) = lines.next_segment().await? {
-            if let Some((id, channel, views)) = youtube::parse_details(&String::from_utf8_lossy(&raw)) {
-                found(id, channel, views);
+            if let Some(d) = youtube::parse_details(&String::from_utf8_lossy(&raw)) {
+                found(d);
             }
         }
         child.wait().await?;

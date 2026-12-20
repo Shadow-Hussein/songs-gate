@@ -3,11 +3,13 @@ package com.songsgate.player.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -65,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.songsgate.player.SongsGateApp
+import com.songsgate.player.yt.Formats
 import com.songsgate.player.yt.YtHit
 import com.songsgate.player.yt.YtProbe
 
@@ -158,7 +164,7 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         }
         if (tab == YtTab.ForYou) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Recommended for you", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("Songs recommended for you", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { app.youtube.loadRecommended() }, enabled = !recsLoading) { Icon(Icons.Filled.Refresh, "Refresh") }
             }
             if (recsLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
@@ -167,11 +173,18 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
             }
             if (recs.isEmpty()) {
                 Box(Modifier.weight(1f)) {
-                    if (recsNote.isEmpty()) Empty(if (recsLoading) "Getting your recommendations…" else "What YouTube recommends for you shows here.")
+                    if (recsNote.isEmpty()) Empty(if (recsLoading) "Finding songs in your recommendations…" else "Songs YouTube recommends for you show here.")
                 }
             } else {
-                LazyColumn(Modifier.weight(1f)) {
-                    items(recs, key = { it.id }) { h -> HitRow(h) { pickFor = PickFor(h.url, h.title) } }
+                // A grid of cards, like YouTube's home page: one column on a phone, more on a tablet.
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(280.dp),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    gridItems(recs, key = { it.id }) { h -> HitCard(h) { pickFor = PickFor(h.url, h.title) } }
                 }
             }
         } else if (tab == YtTab.Results) {
@@ -241,6 +254,40 @@ private fun HitRow(h: YtHit, onClick: () -> Unit) {
             }
         }
         IconButton(onClick = onClick) { Icon(Icons.Filled.Download, "Download", tint = MaterialTheme.colorScheme.primary) }
+    }
+}
+
+/** A recommendation as YouTube's home page shows one: a large thumbnail with its length, then title, channel and views. */
+@Composable
+private fun HitCard(h: YtHit, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(bottom = 4.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
+            Thumbnail(h.thumbnail, Modifier.fillMaxSize())
+            h.duration?.takeIf { it > 0 }?.let { d ->
+                Text(
+                    Formats.duration(d),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+        }
+        Row(Modifier.padding(start = 4.dp, top = 8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(h.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                val sub = listOfNotNull(h.channel.ifEmpty { null }, h.views?.let { Formats.views(it) }).joinToString(" · ")
+                if (sub.isNotEmpty()) {
+                    Text(
+                        sub, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(onClick = onClick) { Icon(Icons.Filled.Download, "Download", tint = MaterialTheme.colorScheme.primary) }
+        }
     }
 }
 

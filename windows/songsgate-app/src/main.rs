@@ -23,7 +23,7 @@ use songsgate_core::mdns::{self, ServiceDaemon};
 use songsgate_core::model::{Track, TrackRow};
 use songsgate_core::sort::{self, SortBy};
 use songsgate_core::server::{self, Hub};
-use songsgate_core::youtube::{self, Choice, Hit};
+use songsgate_core::youtube::{self, Choice, Details, Hit};
 use songsgate_core::{DEFAULT_PORT, now_ms};
 
 use crate::player::{Cmd, Load, Player};
@@ -112,6 +112,8 @@ struct State {
     /// The YouTube search results, and the recommendations, on screen.
     hits: Vec<Hit>,
     rec_hits: Vec<Hit>,
+    /// Everything YouTube recommended, in its order; only the songs among it show in For you.
+    rec_found: Vec<Hit>,
     /// Bumped by each search, each fetch of the recommendations and each format lookup, so late
     /// answers to older ones are dropped.
     search_gen: u64,
@@ -1818,6 +1820,7 @@ impl App {
             let mut st = self.state.borrow_mut();
             st.rec_gen += 1;
             st.rec_hits.clear();
+            st.rec_found.clear();
         }
         self.recs.set_vec(Vec::new());
         let ui = self.ui();
@@ -1900,8 +1903,8 @@ impl App {
             }
         }
         let yt = self.yt.clone();
-        let thumbs = self.paths.thumbs.clone();
         let cookies = self.paths.cookies.clone();
+        let db = self.db.clone();
         self.rt.spawn(async move {
             let res = match &what {
                 Listing::Search(q) => yt.search(q).await,
@@ -1941,67 +1944,85 @@ impl App {
                     });
                 }
             };
+            let any = !hits.is_empty();
+            let hits: Vec<Hit> = if for_you {
+                // Songs already in the library aren't worth recommending.
+                let have = library_video_ids(&db.lock().unwrap());
+                hits.into_iter().filter(|h| !have.contains(&h.id)).collect()
+            } else {
+                hits
+            };
             let urls: Vec<String> = hits.iter().map(|h| h.url.clone()).collect();
-            let wanted: Vec<(usize, String, PathBuf)> = hits
-                .iter()
-                .enumerate()
-                .filter(|(_, h)| !h.thumbnail.is_empty())
-                .map(|(i, h)| (i, h.thumbnail.clone(), thumbs.join(format!("{}.jpg", file_key(&h.id)))))
-                .collect();
             post(move |a| {
                 if !a.current(for_you, token) {
                     return;
                 }
-                let ui = a.ui();
-                let rows: Vec<ResultItem> = hits
-                    .iter()
-                    .map(|h| ResultItem {
-                        title: h.title.clone().into(),
-                        channel: h.channel.clone().into(),
-                        info: h.info.clone().into(),
-                        thumb: Default::default(),
-                        has_thumb: false,
-                    })
-                    .collect();
                 if for_you {
-                    ui.set_yt_recs_loading(false);
-                    ui.set_yt_recs_note(
-                        if hits.is_empty() {
-                            "YouTube has no recommendations for this account yet. They come from what you watch on YouTube with watch history on."
-                        } else {
-                            ""
-                        }
-                        .into(),
-                    );
-                    a.recs.set_vec(rows);
-                    a.state.borrow_mut().rec_hits = hits;
+                    // Rows appear as the details lookups find the songs among these.
+                    a.ui().set_yt_recs_note("".into());
+                    a.recs.set_vec(Vec::new());
+                    let mut st = a.state.borrow_mut();
+                    st.rec_hits.clear();
+                    st.rec_found = hits;
                 } else {
+                    let ui = a.ui();
                     ui.set_yt_searching(false);
                     ui.set_yt_status(if hits.is_empty() { "No videos found." } else { "" }.into());
-                    a.results.set_vec(rows);
+                    a.results.set_vec(hits.iter().map(result_row).collect::<Vec<_>>());
+                    for h in &hits {
+                        a.load_thumb(false, token, h);
+                    }
                     a.state.borrow_mut().hits = hits;
                 }
             });
-            // Fill in channels and views a few at a time, top results first.
-            for w in 0..DETAIL_WORKERS {
-                let urls: Vec<String> = urls.iter().skip(w).step_by(DETAIL_WORKERS).cloned().collect();
-                let yt = yt.clone();
-                tokio::spawn(async move {
-                    let _ = yt
-                        .details(&urls, |id, channel, views| {
-                            post(move |a| a.set_details(for_you, token, &id, &channel, views))
-                        })
-                        .await;
-                });
+            // Fill in channels, views and categories a few at a time, top results first.
+            let workers: Vec<_> = (0..DETAIL_WORKERS)
+                .map(|w| {
+                    let urls: Vec<String> = urls.iter().skip(w).step_by(DETAIL_WORKERS).cloned().collect();
+                    let yt = yt.clone();
+                    tokio::spawn(async move {
+                        let _ = yt.details(&urls, |d| post(move |a| a.set_details(for_you, token, d))).await;
+                    })
+                })
+                .collect();
+            if !for_you {
+                return;
             }
-            for (i, url, path) in wanted {
-                tokio::spawn(async move {
-                    if !path.exists() && ytdlp::fetch_to(&url, &path).await.is_err() {
-                        return;
+            for w in workers {
+                let _ = w.await;
+            }
+            post(move |a| {
+                if !a.current(true, token) {
+                    return;
+                }
+                let ui = a.ui();
+                ui.set_yt_recs_loading(false);
+                ui.set_yt_recs_note(
+                    if !any {
+                        "YouTube has no recommendations for this account yet. They come from what you watch on YouTube with watch history on."
+                    } else if a.recs.row_count() == 0 {
+                        "YouTube isn't recommending any songs you don't already have right now. Listening to music on YouTube brings more."
+                    } else {
+                        ""
                     }
-                    post(move |a| a.set_thumb(for_you, token, i, &path));
-                });
+                    .into(),
+                );
+            });
+        });
+    }
+
+    /// Fetches a result's thumbnail, or takes it from the cache, and shows it.
+    fn load_thumb(&self, for_you: bool, token: u64, hit: &Hit) {
+        if hit.thumbnail.is_empty() {
+            return;
+        }
+        let (url, id) = (hit.thumbnail.clone(), hit.id.clone());
+        let path = self.paths.thumbs.join(format!("{}.jpg", file_key(&id)));
+        self.rt.spawn(async move {
+            if !path.exists() && ytdlp::fetch_to(&url, &path).await.is_err() {
+                return;
             }
+            post(move |a| a.set_thumb(for_you, token, &id, &path));
         });
     }
 
@@ -2011,31 +2032,72 @@ impl App {
         (if for_you { st.rec_gen } else { st.search_gen }) == token
     }
 
-    fn set_details(&self, for_you: bool, token: u64, id: &str, channel: &str, views: Option<u64>) {
+    fn set_details(&self, for_you: bool, token: u64, d: Details) {
         if !self.current(for_you, token) {
             return;
+        }
+        if for_you {
+            return self.add_rec(token, d);
         }
         let updated = {
             let mut st = self.state.borrow_mut();
-            let hits = if for_you { &mut st.rec_hits } else { &mut st.hits };
-            hits.iter_mut().position(|h| h.id == id).map(|i| {
-                hits[i].add_details(channel, views);
-                (i, hits[i].clone())
+            st.hits.iter().position(|h| h.id == d.id).map(|i| {
+                st.hits[i].add_details(&d);
+                (i, st.hits[i].clone())
             })
         };
         let Some((i, hit)) = updated else { return };
-        let model = if for_you { &self.recs } else { &self.results };
-        if let Some(mut row) = model.row_data(i) {
+        if let Some(mut row) = self.results.row_data(i) {
             row.channel = hit.channel.into();
             row.info = hit.info.into();
-            model.set_row_data(i, row);
+            self.results.set_row_data(i, row);
         }
     }
 
-    fn set_thumb(&self, for_you: bool, token: u64, index: usize, path: &Path) {
+    /// Shows a recommendation in For you once its details say it is a song, in YouTube's order.
+    fn add_rec(&self, token: u64, d: Details) {
+        let (at, hit) = {
+            let mut st = self.state.borrow_mut();
+            let Some(i) = st.rec_found.iter().position(|h| h.id == d.id) else { return };
+            let was_song = st.rec_found[i].is_song();
+            st.rec_found[i].add_details(&d);
+            if was_song || !st.rec_found[i].is_song() {
+                return;
+            }
+            let at = st.rec_found[..i].iter().filter(|h| h.is_song()).count();
+            let hit = st.rec_found[i].clone();
+            st.rec_hits.insert(at, hit.clone());
+            (at, hit)
+        };
+        self.recs.insert(at, result_row(&hit));
+        self.load_thumb(true, token, &hit);
+    }
+
+    /// Takes a video out of For you once it is in the library.
+    fn drop_rec(&self, video_id: &str) {
+        let at = {
+            let mut st = self.state.borrow_mut();
+            st.rec_found.retain(|h| h.id != video_id);
+            let at = st.rec_hits.iter().position(|h| h.id == video_id);
+            if let Some(i) = at {
+                st.rec_hits.remove(i);
+            }
+            at
+        };
+        if let Some(i) = at {
+            self.recs.remove(i);
+        }
+    }
+
+    fn set_thumb(&self, for_you: bool, token: u64, id: &str, path: &Path) {
         if !self.current(for_you, token) {
             return;
         }
+        let index = {
+            let st = self.state.borrow();
+            (if for_you { &st.rec_hits } else { &st.hits }).iter().position(|h| h.id == id)
+        };
+        let Some(index) = index else { return };
         let model = if for_you { &self.recs } else { &self.results };
         let (Some(mut row), Ok(img)) = (model.row_data(index), slint::Image::load_from_path(path)) else { return };
         row.thumb = img;
@@ -2196,8 +2258,10 @@ impl App {
                         let _ = add_to_playlist(&db, pl, &id);
                     }
                     skipped += 1;
+                    let video = e.id.clone();
                     post(move |a| {
                         a.set_download(row, Some("Already in your library".into()), Some(1.0));
+                        a.drop_rec(&video);
                         a.refresh_all();
                     });
                     continue;
@@ -2241,6 +2305,7 @@ impl App {
                     }
                     Err(err) => Err(err),
                 };
+                let in_library = outcome.is_ok();
                 let status = match outcome {
                     Ok(true) => {
                         ok += 1;
@@ -2255,8 +2320,12 @@ impl App {
                         format!("Failed: {err}")
                     }
                 };
+                let video = e.id.clone();
                 post(move |a| {
                     a.set_download(row, Some(status), Some(1.0));
+                    if in_library {
+                        a.drop_rec(&video);
+                    }
                     a.refresh_all();
                 });
             }
@@ -2340,6 +2409,28 @@ fn existing_download(db: &Db, video_id: &str, ext: Option<&str>) -> Option<Strin
                 && suffix.as_ref().is_none_or(|s| t.track.file_name.to_ascii_lowercase().ends_with(s.as_str()))
         })
         .map(|t| t.track.id)
+}
+
+/// The YouTube videos in the library, by the "[id]" that ends their file names.
+fn library_video_ids(db: &Db) -> HashSet<String> {
+    db.tracks()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|t| youtube::file_video_id(&t.track.file_name))
+        .map(str::to_string)
+        .collect()
+}
+
+fn result_row(h: &Hit) -> ResultItem {
+    ResultItem {
+        title: h.title.clone().into(),
+        channel: h.channel.clone().into(),
+        info: h.info.clone().into(),
+        views: h.views.map(youtube::fmt_views).unwrap_or_default().into(),
+        length: h.duration.filter(|d| *d > 0.0).map(youtube::fmt_duration).unwrap_or_default().into(),
+        thumb: Default::default(),
+        has_thumb: false,
+    }
 }
 
 /// A video id made safe for a file name.

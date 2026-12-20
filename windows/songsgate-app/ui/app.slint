@@ -43,6 +43,9 @@ export struct ResultItem {
     title: string,
     channel: string,
     info: string,
+    // Shown apart on the For you cards: views under the title, the length on the thumbnail.
+    views: string,
+    length: string,
     thumb: image,
     has-thumb: bool,
 }
@@ -137,30 +140,38 @@ component Brush inherits Path {
     stroke-width: 0;
 }
 
-// The semicolon mark: a gear for the dot, an eighth note for the comma.
+// One piece of the mark, in the mark's own coordinates.
+component MarkPart inherits Path {
+    width: 100%;
+    height: 100%;
+    viewbox-x: -30;
+    viewbox-y: -18;
+    viewbox-width: 64;
+    viewbox-height: 102;
+    fill: Theme.text;
+}
+
+// The semicolon mark: a gear for the dot, an eighth note for the comma. The note's head, stem,
+// flag and tail are separate paths: in one path, pieces traced in opposite directions cancel
+// where they overlap and leave holes.
 component Mark inherits Rectangle {
     width: 48px;
     height: 76px;
-    Path {
-        width: 100%;
-        height: 100%;
-        viewbox-x: -30;
-        viewbox-y: -18;
-        viewbox-width: 64;
-        viewbox-height: 102;
-        fill: Theme.text;
+    MarkPart {
         fill-rule: evenodd;
         commands: "M-14.0,-8.5 L-10.9,-11.6 L-9.0,-11.1 L-8.2,-6.7 L-6.6,-5.4 L-2.1,-5.4 L-1.2,-3.7 L-3.7,-0.0 L-3.5,2.0 L-0.4,5.1 L-0.9,7.0 L-5.3,7.8 L-6.6,9.4 L-6.6,13.9 L-8.3,14.8 L-12.0,12.3 L-14.0,12.5 L-17.1,15.6 L-19.0,15.1 L-19.8,10.7 L-21.4,9.4 L-25.9,9.4 L-26.8,7.7 L-24.3,4.0 L-24.5,2.0 L-27.6,-1.1 L-27.1,-3.0 L-22.7,-3.8 L-21.4,-5.4 L-21.4,-9.9 L-19.7,-10.8 L-16.0,-8.3Z M-9.8,2 A4.2,4.2 0 1 1 -18.2,2 A4.2,4.2 0 1 1 -9.8,2Z";
     }
-    Path {
-        width: 100%;
-        height: 100%;
-        viewbox-x: -30;
-        viewbox-y: -18;
-        viewbox-width: 64;
-        viewbox-height: 102;
-        fill: Theme.text;
-        commands: "M-15.876,55.287 A13,9.5 -24 1,0 7.876,44.713 A13,9.5 -24 1,0 -15.876,55.287Z M5.5,48 L12.5,46 L12.5,-14 L5.5,-14Z M5.5,-16 L12.5,-16 C14.0,-6 22,-2 27,8 C31,16 30,26 25,33 C27,24 24,16 18,12 C14,9 12.5,8 12.5,6Z M5,54 C5,66 -2,76 -13,82 C-6,74 -4,66 -5,58Z";
+    MarkPart {
+        commands: "M-15.876,55.287 A13,9.5 -24 1,0 7.876,44.713 A13,9.5 -24 1,0 -15.876,55.287Z";
+    }
+    MarkPart {
+        commands: "M5.5,48 L12.5,46 L12.5,-14 L5.5,-14Z";
+    }
+    MarkPart {
+        commands: "M5.5,-16 L12.5,-16 C14.0,-6 22,-2 27,8 C31,16 30,26 25,33 C27,24 24,16 18,12 C14,9 12.5,8 12.5,6Z";
+    }
+    MarkPart {
+        commands: "M5,54 C5,66 -2,76 -13,82 C-6,74 -4,66 -5,58Z";
     }
 }
 
@@ -1777,7 +1788,7 @@ export component AppWindow inherits Window {
                         if root.yt-tab == 0: HorizontalLayout {
                             spacing: 8px;
                             Text {
-                                text: "Recommended for you";
+                                text: "Songs recommended for you";
                                 font-weight: 600;
                                 color: Theme.text;
                                 horizontal-stretch: 1;
@@ -1800,7 +1811,7 @@ export component AppWindow inherits Window {
                         }
                         if root.yt-tab == 0 && root.yt-recs.length == 0: Text {
                             vertical-stretch: 1;
-                            text: root.yt-recs-loading ? "Getting your recommendations…" : "What YouTube recommends for you shows here.";
+                            text: root.yt-recs-loading ? "Finding songs in your recommendations…" : "Songs YouTube recommends for you show here.";
                             color: Theme.muted;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -1820,14 +1831,113 @@ export component AppWindow inherits Window {
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
-                        if (root.yt-tab == 0 && root.yt-recs.length > 0) || (root.yt-tab == 1 && root.results.length > 0): ListView {
+                        // For you as a grid of cards, like YouTube's home page.
+                        if root.yt-tab == 0 && root.yt-recs.length > 0: grid := ScrollView {
                             vertical-stretch: 1;
-                            for r[i] in root.yt-tab == 0 ? root.yt-recs : root.results: Rectangle {
+                            property <length> gap: 16px;
+                            property <int> cols: max(1, floor((self.visible-width + self.gap) / (250px + self.gap)));
+                            property <length> card-width: (self.visible-width - (self.cols - 1) * self.gap) / self.cols;
+                            property <length> thumb-height: self.card-width * 9 / 16;
+                            property <length> card-height: self.thumb-height + 92px;
+                            content-width: self.visible-width;
+                            content-height: ceil(root.yt-recs.length / self.cols) * (self.card-height + self.gap);
+                            for r[i] in root.yt-recs: Rectangle {
+                                x: mod(i, grid.cols) * (grid.card-width + grid.gap);
+                                y: floor(i / grid.cols) * (grid.card-height + grid.gap);
+                                width: grid.card-width;
+                                height: grid.card-height;
+                                border-radius: 12px;
+                                background: card-ta.has-hover ? Theme.hover : transparent;
+                                card-ta := TouchArea {
+                                    clicked => { root.yt-open-result(true, i); }
+                                }
+                                Rectangle {
+                                    x: 0;
+                                    y: 0;
+                                    width: parent.width;
+                                    height: grid.thumb-height;
+                                    border-radius: 12px;
+                                    background: Theme.card;
+                                    clip: true;
+                                    if r.has-thumb: Image {
+                                        source: r.thumb;
+                                        width: parent.width;
+                                        height: parent.height;
+                                        image-fit: cover;
+                                    }
+                                    if !r.has-thumb: Text {
+                                        text: Ic.play;
+                                        font-family: Theme.icons;
+                                        font-size: 36px;
+                                        color: Theme.muted;
+                                    }
+                                    if r.length != "": Rectangle {
+                                        x: parent.width - self.width - 8px;
+                                        y: parent.height - self.height - 8px;
+                                        width: length-text.preferred-width + 10px;
+                                        height: 20px;
+                                        border-radius: 4px;
+                                        background: #000000cc;
+                                        length-text := Text {
+                                            text: r.length;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            color: #ffffff;
+                                        }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    x: 0;
+                                    y: grid.thumb-height + 10px;
+                                    width: parent.width;
+                                    height: parent.height - grid.thumb-height - 10px;
+                                    padding-left: 4px;
+                                    spacing: 4px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: start;
+                                        spacing: 2px;
+                                        Text {
+                                            text: r.title;
+                                            height: 40px;
+                                            wrap: word-wrap;
+                                            overflow: elide;
+                                            font-size: 14px;
+                                            font-weight: 600;
+                                            color: Theme.text;
+                                        }
+                                        Text {
+                                            text: r.channel;
+                                            overflow: elide;
+                                            font-size: 12px;
+                                            color: Theme.muted;
+                                        }
+                                        Text {
+                                            text: r.views;
+                                            overflow: elide;
+                                            font-size: 12px;
+                                            color: Theme.muted;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: start;
+                                        IconButton {
+                                            icon: Ic.download;
+                                            label: "Download…";
+                                            clicked => { root.yt-open-result(true, i); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if root.yt-tab == 1 && root.results.length > 0: ListView {
+                            vertical-stretch: 1;
+                            for r[i] in root.results: Rectangle {
                                 height: 88px;
                                 border-radius: 10px;
                                 background: rta.has-hover ? Theme.hover : transparent;
                                 rta := TouchArea {
-                                    clicked => { root.yt-open-result(root.yt-tab == 0, i); }
+                                    clicked => { root.yt-open-result(false, i); }
                                 }
                                 HorizontalLayout {
                                     padding: 8px;
@@ -1880,7 +1990,7 @@ export component AppWindow inherits Window {
                                         Btn {
                                             text: "Download…";
                                             icon: Ic.download;
-                                            clicked => { root.yt-open-result(root.yt-tab == 0, i); }
+                                            clicked => { root.yt-open-result(false, i); }
                                         }
                                     }
                                 }

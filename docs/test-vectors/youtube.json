@@ -1,5 +1,5 @@
 {
-  "_comment": "yt-dlp output and what both apps make of it: the format choices offered for a video, search results, display strings, and the video id in a downloaded file's name (null: none), and the cookies file saved when signing in to YouTube. Rust: songsgate-core/src/youtube.rs. Kotlin: yt/Formats.kt.",
+  "_comment": "yt-dlp output and what both apps make of it: the format choices offered for a video, search results, display strings, which For you entries are songs, and the video id in a downloaded file's name (null: none), and the cookies file saved when signing in to YouTube. Rust: songsgate-core/src/youtube.rs. Kotlin: yt/Formats.kt.",
   "video": {
     "id": "dQw4w9WgXcQ",
     "title": "Song",
@@ -49,8 +49,14 @@
     {"id": "abc", "url": "https://example.com/abc", "title": "Song B", "channel": "Up", "info": "", "thumbnail": "https://img.example.com/2.jpg"}
   ],
   "details": [
-    {"line": "abc\tLofi Girl\t59252631", "id": "abc", "channel": "Lofi Girl", "views": 59252631, "then_channel": "Lofi Girl", "then_info": "59M views"},
-    {"line": "dQw4w9WgXcQ\t\t\r", "id": "dQw4w9WgXcQ", "channel": "", "views": null, "then_channel": "Chan", "then_info": "1.5M views · 3:33"}
+    {"line": "abc\tLofi Girl\t59252631\tMusic", "id": "abc", "channel": "Lofi Girl", "views": 59252631, "category": "Music", "then_channel": "Lofi Girl", "then_info": "59M views", "then_song": true},
+    {"line": "dQw4w9WgXcQ\t\t\r", "id": "dQw4w9WgXcQ", "channel": "", "views": null, "category": "", "then_channel": "Chan", "then_info": "1.5M views · 3:33", "then_song": false}
+  ],
+  "songs": [
+    {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "category": "Music", "song": true},
+    {"url": "https://www.youtube.com/watch?v=jNQXAC9IVRw", "category": "Film & Animation", "song": false},
+    {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "category": "", "song": false},
+    {"url": "https://www.youtube.com/shorts/aqz-KE-bpKQ", "category": "Music", "song": false}
   ],
   "sizes": [[900000, "879 KB"], [3240000, "3.1 MB"], [43240000, "41.2 MB"], [2147483648, "2.00 GB"]],
   "views": [[1, "1 view"], [999, "999 views"], [1000, "1K views"], [1234, "1.2K views"], [12345, "12K views"], [999999, "999K views"], [1500000, "1.5M views"], [2300000000, "2.3B views"]],
