@@ -34,6 +34,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -87,6 +88,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -192,7 +194,14 @@ fun AppRoot(app: SongsGateApp, sharedUrl: MutableState<String?>) {
                             selected = tab == i,
                             onClick = { if (tab == i && i == 1) openPlaylist = null; tab = i },
                             icon = { Icon(t.icon, contentDescription = null) },
-                            label = { Text(t.label) },
+                            // One line, shrunk to fit: with a large font size "Sync & settings"
+                            // wrapped onto two lines and pushed its icon out of line.
+                            label = {
+                                Text(
+                                    t.label, maxLines = 1, softWrap = false,
+                                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = LocalTextStyle.current.fontSize),
+                                )
+                            },
                         )
                     }
                 }
@@ -1187,10 +1196,14 @@ private fun Artwork(bytes: ByteArray?, fallback: TrackRow?, size: androidx.compo
     val ctx = LocalContext.current.applicationContext
     val bmp = remember(bytes) { bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
     val id = fallback?.track?.id
-    val thumb by produceState<ImageBitmap?>(id?.let { Covers.cached(it) }, id, bmp) {
-        if (value == null && bmp == null && fallback != null) value = Covers.load(ctx, fallback)
+    // Tagged with its song, as the state outlives a change of song: a song without art never
+    // shows the last song's picture.
+    val loaded by produceState<Pair<String, ImageBitmap?>?>(null, id, bmp) {
+        if (bmp == null && fallback != null && Covers.cached(fallback.track.id) == null) {
+            value = fallback.track.id to Covers.load(ctx, fallback)
+        }
     }
-    val shown = bmp ?: thumb
+    val shown = bmp ?: id?.let { Covers.cached(it) } ?: loaded?.takeIf { it.first == id }?.second
     val m = (if (size != null) modifier.size(size) else modifier).clip(RoundedCornerShape(8.dp))
     if (shown != null) {
         Image(shown, null, m, contentScale = ContentScale.Crop)

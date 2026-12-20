@@ -113,6 +113,7 @@ class PlaybackService : MediaSessionService() {
         )
         session = MediaSession.Builder(this, player)
             .setSessionActivity(open)
+            .setBitmapLoader(CoverLoader(this))
             .setCallback(object : MediaSession.Callback {
                 override fun onConnect(
                     session: MediaSession,

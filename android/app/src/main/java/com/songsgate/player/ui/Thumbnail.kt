@@ -59,6 +59,8 @@ object Thumbnails {
  */
 object Covers {
     private const val SIZE = 160
+    /** The lock screen and notification picture's longest side. */
+    private const val LARGE = 512
     private val mem = LruCache<String, ImageBitmap>(400)
     // Tracks known to have no picture this run (no art, or offline for a YouTube thumbnail).
     private val none = Collections.synchronizedSet(HashSet<String>())
@@ -92,7 +94,7 @@ object Covers {
         val video = Formats.fileVideoId(row.track.fileName)
         // Downloads made on the phone have no cover art; the video's thumbnail stands in.
         val bytes = embedded ?: video?.let { Thumbnails.fetch(Formats.thumbnailUrl(it)) }
-        val thumb = bytes?.let { square(it) }
+        val thumb = bytes?.let { square(it, SIZE) }
         when {
             thumb != null -> runCatching { jpg.outputStream().use { thumb.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
             // Offline: tried again next run.
@@ -101,6 +103,40 @@ object Covers {
             else -> return null to false
         }
         return thumb to true
+    }
+
+    /**
+     * A bigger picture for the lock screen and notification: [embedded] (the file's cover art as
+     * the player read it) or the file's own, or for a YouTube download, its video's thumbnail.
+     * Call off the main thread.
+     */
+    fun large(context: Context, row: TrackRow, embedded: ByteArray?): Bitmap? {
+        embedded?.let { decode(it, LARGE) }?.let { return it }
+        row.path?.let(::File)?.takeIf { it.exists() }?.let { embeddedPicture(it) }?.let { decode(it, LARGE) }?.let { return it }
+        val video = Formats.fileVideoId(row.track.fileName) ?: return null
+        val cached = File(File(context.cacheDir, "art").apply { mkdirs() }, "${row.track.id}.large.jpg")
+        val bytes = cached.takeIf { it.exists() }?.readBytes()
+            ?: (Thumbnails.fetch(Formats.largeThumbnailUrl(video)) ?: Thumbnails.fetch(Formats.thumbnailUrl(video)))
+                ?.also { b -> runCatching { cached.writeBytes(b) } }
+            ?: return null
+        return square(bytes, LARGE)
+    }
+
+    /** Cover art bytes at the lock screen's size. Call off the main thread. */
+    fun large(bytes: ByteArray): Bitmap? = decode(bytes, LARGE)
+
+    /** Decodes at about [max] pixels on the longest side, keeping the shape. */
+    private fun decode(bytes: ByteArray, max: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= max) sample *= 2
+        val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return null
+        val scale = max.toFloat() / maxOf(src.width, src.height)
+        if (scale >= 1f) return src
+        return Bitmap.createScaledBitmap(src, (src.width * scale).toInt().coerceAtLeast(1), (src.height * scale).toInt().coerceAtLeast(1), true)
     }
 
     private fun embeddedPicture(file: File): ByteArray? {
@@ -115,17 +151,17 @@ object Covers {
         }
     }
 
-    /** Decodes at about the needed size, then crops the middle square. */
-    private fun square(bytes: ByteArray): Bitmap? {
+    /** Decodes at about the needed size, then crops the middle square, [size] pixels at most. */
+    private fun square(bytes: ByteArray, size: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
-        while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= SIZE) sample *= 2
+        while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= size) sample *= 2
         val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
             ?: return null
         val side = minOf(src.width, src.height)
         val crop = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
-        return Bitmap.createScaledBitmap(crop, minOf(SIZE, side), minOf(SIZE, side), true)
+        return Bitmap.createScaledBitmap(crop, minOf(size, side), minOf(size, side), true)
     }
 }
 
@@ -134,11 +170,12 @@ object Covers {
 fun TrackThumb(row: TrackRow?, size: Dp, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current.applicationContext
     val id = row?.track?.id
-    // Keyed on the path too, so a song that just synced gets its picture.
-    val img by produceState(id?.let { Covers.cached(it) }, id, row?.path) {
-        if (value == null && row != null) value = Covers.load(ctx, row)
+    // Keyed on the path too, so a song that just synced gets its picture. What loads is tagged with
+    // its song, as the state outlives a change of song: another song's picture is never shown.
+    val loaded by produceState<Pair<String, ImageBitmap?>?>(null, id, row?.path) {
+        if (row != null && Covers.cached(row.track.id) == null) value = row.track.id to Covers.load(ctx, row)
     }
-    val bmp = img
+    val bmp = id?.let { Covers.cached(it) } ?: loaded?.takeIf { it.first == id }?.second
     val m = modifier.size(size).clip(RoundedCornerShape(6.dp))
     if (bmp != null) {
         Image(bmp, null, m, contentScale = ContentScale.Crop)
@@ -151,10 +188,11 @@ fun TrackThumb(row: TrackRow?, size: Dp, modifier: Modifier = Modifier) {
 
 @Composable
 fun Thumbnail(url: String, modifier: Modifier) {
-    val img by produceState(Thumbnails.cached(url), url) {
-        if (value == null && url.isNotEmpty()) value = Thumbnails.load(url)
+    // Tagged with its link, like TrackThumb's, so a reused card never shows the last one's picture.
+    val loaded by produceState<Pair<String, ImageBitmap?>?>(null, url) {
+        if (url.isNotEmpty() && Thumbnails.cached(url) == null) value = url to Thumbnails.load(url)
     }
-    val bmp = img
+    val bmp = Thumbnails.cached(url) ?: loaded?.takeIf { it.first == url }?.second
     if (bmp != null) {
         Image(bmp, null, modifier, contentScale = ContentScale.Crop)
     } else {

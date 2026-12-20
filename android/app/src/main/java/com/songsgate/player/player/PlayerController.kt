@@ -44,6 +44,7 @@ internal fun trackItem(id: String, path: String, title: String, artist: String, 
                 .setTitle(title)
                 .setArtist(artist.ifEmpty { null })
                 .setAlbumTitle(album.ifEmpty { null })
+                .setExtras(Bundle().apply { putString(CoverLoader.TRACK_ID, id) })
                 .build()
         )
         .build()
