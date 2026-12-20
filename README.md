@@ -7,7 +7,7 @@ A music player for Windows, Android and iPhone that keeps your songs and playlis
 - **Audio only.** Video files play as sound.
 - **Same look on every device**, in light or dark.
 - **Playlists, queue, shuffle and repeat**, with search, filters and drag-to-reorder.
-- **Adds music from YouTube** on the PC and Android: search or paste a link, pick the format and quality.
+- **Adds music from YouTube** on the PC and Android: search, paste a link, or (when signed in) pick from your YouTube Music mix or your own YouTube playlists, then choose the format and quality. A playlist becomes a Songs;Gate playlist.
 
 ## Download
 

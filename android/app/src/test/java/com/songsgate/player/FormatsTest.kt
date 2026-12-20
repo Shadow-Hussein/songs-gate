@@ -65,22 +65,41 @@ class FormatsTest {
             assertEquals(c.getString("id"), d.id)
             assertEquals(c.getString("channel"), d.channel)
             assertEquals(if (c.isNull("views")) null else c.getLong("views"), d.views)
-            assertEquals(c.getString("category"), d.category)
+            assertEquals(if (c.isNull("duration")) null else c.getDouble("duration"), d.duration)
             val k = hits.indexOfFirst { it.id == d.id }
             hits[k] = hits[k].withDetails(d)
             assertEquals(c.getString("then_channel"), hits[k].channel)
             assertEquals(c.getString("then_info"), hits[k].info)
-            assertEquals(c.getBoolean("then_song"), hits[k].isSong)
         }
         assertEquals(null, Formats.parseDetails("\tx\t1"))
     }
 
     @Test
-    fun tellsSongsFromOtherVideos() {
-        val cases = vectors.getJSONArray("songs")
-        for (i in 0 until cases.length()) {
-            val c = cases.getJSONObject(i)
-            assertEquals(c.toString(), c.getBoolean("song"), Formats.isSong(c.getString("url"), c.getString("category")))
+    fun listsAccountPlaylists() {
+        val got = Formats.parseAccountPlaylists(vectors.getJSONObject("account_playlists"))
+        val want = vectors.getJSONArray("account_playlist_hits")
+        assertEquals(want.length(), got.size)
+        for (i in got.indices) {
+            val w = want.getJSONObject(i)
+            assertEquals(w.getString("id"), got[i].id)
+            assertEquals(w.getString("url"), got[i].url)
+            assertEquals(w.getString("title"), got[i].title)
+            assertEquals(w.getString("owner"), got[i].channel)
+            assertEquals(w.getString("thumbnail"), got[i].thumbnail)
+        }
+    }
+
+    @Test
+    fun givesRecommendationsWatchLinks() {
+        val got = Formats.parseRecommended(vectors.getJSONObject("recommended"))
+        val want = vectors.getJSONArray("recommended_hits")
+        assertEquals(want.length(), got.size)
+        for (i in got.indices) {
+            val w = want.getJSONObject(i)
+            assertEquals(w.getString("id"), got[i].id)
+            assertEquals(w.getString("url"), got[i].url)
+            assertEquals(w.getString("title"), got[i].title)
+            assertEquals(w.getString("thumbnail"), got[i].thumbnail)
         }
     }
 

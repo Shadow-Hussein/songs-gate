@@ -26,8 +26,21 @@ object Account {
      */
     const val PARK_URL = "https://www.youtube.com/robots.txt"
 
-    /** yt-dlp's name for the signed-in user's home page recommendations. */
-    const val RECOMMENDED_FEED = ":ytrec"
+    /**
+     * The signed-in user's playlists page: Watch later, Liked videos, their own playlists and the
+     * ones they saved. Reading it, and opening the private ones, needs the account's cookies.
+     */
+    const val ACCOUNT_PLAYLISTS = "https://www.youtube.com/feed/playlists"
+
+    /** YouTube Music's Liked music, which the playlists page leaves out. */
+    const val LIKED_MUSIC_URL = "https://music.youtube.com/playlist?list=LM"
+
+    /**
+     * YouTube Music's "My Supermix": songs picked for the signed-in account from what it listens
+     * to. The home page feed (`:ytrec`) was mostly other videos, and yt-dlp can't read YouTube
+     * Music's home page. Without the account's cookies YouTube says this playlist doesn't exist.
+     */
+    const val RECOMMENDED_FEED = "https://music.youtube.com/playlist?list=RDTMAK5uy_kset8DisdE7LSD4TNjEVvrKRTmG7a56sY"
 
     /** The cookie yt-dlp checks to treat a cookies file as signed in, or one of its variants. */
     private val AUTH_COOKIES = setOf("SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID")

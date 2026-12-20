@@ -40,23 +40,17 @@ data class YtHit(
     val thumbnail: String,
     val views: Long? = null,
     val duration: Double? = null,
-    /** YouTube's category, e.g. "Music"; empty until a details lookup finds it. */
-    val category: String = "",
 ) {
     /** Adds what a details lookup found, keeping what the search already had. */
     fun withDetails(d: YtDetails): YtHit {
         val v = d.views ?: views
-        return copy(
-            channel = d.channel.ifEmpty { channel }, views = v, info = Formats.info(v, duration),
-            category = d.category.ifEmpty { category },
-        )
+        val len = d.duration ?: duration
+        return copy(channel = d.channel.ifEmpty { channel }, views = v, duration = len, info = Formats.info(v, len))
     }
-
-    val isSong get() = Formats.isSong(url, category)
 }
 
 /** What a details lookup found about one video. */
-data class YtDetails(val id: String, val channel: String, val views: Long?, val category: String)
+data class YtDetails(val id: String, val channel: String, val views: Long?, val duration: Double?)
 
 object Formats {
     private val MP3_RATES = listOf(320L, 192L, 128L)
@@ -169,10 +163,10 @@ object Formats {
     }
 
     /**
-     * What `yt-dlp -O` prints per video to fill in a search result: flat searches no longer carry
-     * the channel, the views or the category.
+     * What `yt-dlp -O` prints per video to fill in a search result or a recommendation: flat
+     * searches no longer carry the channel or the views, and YouTube Music mixes not even the length.
      */
-    const val DETAILS_TEMPLATE = "%(id)s\t%(channel,uploader|)s\t%(view_count|)s\t%(categories.0|)s"
+    const val DETAILS_TEMPLATE = "%(id)s\t%(channel,uploader|)s\t%(view_count|)s\t%(duration|)s"
 
     /** The details in one line printed with [DETAILS_TEMPLATE]. */
     fun parseDetails(line: String): YtDetails? {
@@ -181,19 +175,47 @@ object Formats {
         val id = p[0].trim()
         if (id.isEmpty()) return null
         fun na(s: String) = s.trim().takeIf { it != "NA" } ?: ""
-        return YtDetails(id, na(p[1]), p[2].trim().toLongOrNull(), na(p.getOrElse(3) { "" }))
+        return YtDetails(id, na(p[1]), p[2].trim().toLongOrNull(), p.getOrElse(3) { "" }.trim().toDoubleOrNull())
     }
 
-    /** The category YouTube gives songs and music videos. */
-    private const val MUSIC_CATEGORY = "Music"
-
-    /** Whether a video is a song, so For you can leave out everything else. Shorts are clips, not songs. */
-    fun isSong(url: String, category: String) = category == MUSIC_CATEGORY && "/shorts/" !in url
+    /**
+     * Songs from the recommendations mix ([Account.RECOMMENDED_FEED]). yt-dlp gives each one a
+     * music.youtube.com/shorts/ link although they are full songs, so they get a normal watch link.
+     */
+    fun parseRecommended(v: JSONObject): List<YtHit> = parseSearch(v).map {
+        it.copy(url = "https://www.youtube.com/watch?v=${it.id}", thumbnail = thumbnailUrl(it.id))
+    }
 
     fun info(viewCount: Long?, seconds: Double?): String = listOfNotNull(
         viewCount?.let { views(it) },
         seconds?.takeIf { it > 0 }?.let { duration(it) },
     ).joinToString(" · ")
+
+    /** What the playlists page shows instead of an owner on the user's own playlists. */
+    private const val OWN_PLAYLIST_MARK = "View full playlist"
+
+    /** Saved Shorts: clips, not songs. */
+    private const val SAVED_SHORTS = "YS"
+
+    /**
+     * The user's playlists from `yt-dlp -J --flat-playlist` of [Account.ACCOUNT_PLAYLISTS], after
+     * Liked music. Each is a [YtHit] whose channel is the owner, or "Yours".
+     */
+    fun parseAccountPlaylists(v: JSONObject): List<YtHit> {
+        val liked = YtHit("LM", Account.LIKED_MUSIC_URL, "Liked music", "YouTube Music", "", "")
+        val arr = v.optJSONArray("entries") ?: JSONArray()
+        val found = (0 until arr.length()).mapNotNull { i ->
+            val e = arr.getJSONObject(i)
+            val id = e.s("id")
+            val url = e.s("url")
+            if (id.isEmpty() || id == SAVED_SHORTS || "list=" !in url) return@mapNotNull null
+            val owner = e.s("channel")
+            // The largest thumbnail is listed last.
+            val thumbnail = e.optJSONArray("thumbnails")?.let { t -> if (t.length() > 0) t.getJSONObject(t.length() - 1).s("url") else null } ?: ""
+            YtHit(id, url, e.s("title").ifEmpty { "Untitled" }, if (owner.isEmpty() || owner == OWN_PLAYLIST_MARK) "Yours" else owner, "", thumbnail)
+        }
+        return listOf(liked) + found
+    }
 
     /** Videos from `yt-dlp -J --flat-playlist "ytsearchN:…"`. */
     /** The video id of a downloaded file, from the "[id]" that ends its name. */
@@ -206,6 +228,9 @@ object Formats {
 
     /** A medium-size thumbnail of a video, for downloads saved without cover art. */
     fun thumbnailUrl(videoId: String) = "https://i.ytimg.com/vi/$videoId/mqdefault.jpg"
+
+    /** The video's largest thumbnail, for the lock screen; missing for videos never shown in HD. */
+    fun largeThumbnailUrl(videoId: String) = "https://i.ytimg.com/vi/$videoId/maxresdefault.jpg"
 
     fun parseSearch(v: JSONObject): List<YtHit> {
         val arr = v.optJSONArray("entries") ?: return emptyList()

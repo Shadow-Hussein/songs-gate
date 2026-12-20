@@ -48,12 +48,14 @@ class MergeTest {
                 """{"_type":"playlist","title":"Mix","entries":[
                 {"id":"a1","url":"https://www.youtube.com/watch?v=a1","title":"One","channel":"Band"},
                 {"id":"b2","title":"[Private video]"},
-                {"id":"c3","title":"Three","uploader":"Up"}]}"""
+                {"id":"c3","title":"Three","uploader":"Up"},
+                {"id":"d4","url":"https://music.youtube.com/watch?v=d4","title":"Four"}]}"""
             ),
             "u",
         )
         assertTrue(p.isPlaylist)
-        assertEquals(2, p.entries.size)
+        assertEquals(3, p.entries.size)
+        assertEquals("https://www.youtube.com/watch?v=d4", p.entries[2].url)
         assertEquals("https://www.youtube.com/watch?v=c3", p.entries[1].url)
         assertEquals("Up", p.entries[1].artist)
         assertEquals("a1", p.entries[0].id)

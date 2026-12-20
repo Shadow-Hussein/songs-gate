@@ -1,5 +1,5 @@
 {
-  "_comment": "yt-dlp output and what both apps make of it: the format choices offered for a video, search results, display strings, which For you entries are songs, and the video id in a downloaded file's name (null: none), and the cookies file saved when signing in to YouTube. Rust: songsgate-core/src/youtube.rs. Kotlin: yt/Formats.kt.",
+  "_comment": "yt-dlp output and what both apps make of it: the format choices offered for a video, search results, the recommendations mix, the account's playlists, display strings, and the video id in a downloaded file's name (null: none), and the cookies file saved when signing in to YouTube. Rust: songsgate-core/src/youtube.rs. Kotlin: yt/Formats.kt.",
   "video": {
     "id": "dQw4w9WgXcQ",
     "title": "Song",
@@ -49,14 +49,38 @@
     {"id": "abc", "url": "https://example.com/abc", "title": "Song B", "channel": "Up", "info": "", "thumbnail": "https://img.example.com/2.jpg"}
   ],
   "details": [
-    {"line": "abc\tLofi Girl\t59252631\tMusic", "id": "abc", "channel": "Lofi Girl", "views": 59252631, "category": "Music", "then_channel": "Lofi Girl", "then_info": "59M views", "then_song": true},
-    {"line": "dQw4w9WgXcQ\t\t\r", "id": "dQw4w9WgXcQ", "channel": "", "views": null, "category": "", "then_channel": "Chan", "then_info": "1.5M views · 3:33", "then_song": false}
+    {"line": "abc\tLofi Girl\t59252631\t185", "id": "abc", "channel": "Lofi Girl", "views": 59252631, "duration": 185.0, "then_channel": "Lofi Girl", "then_info": "59M views · 3:05"},
+    {"line": "dQw4w9WgXcQ\t\t\r", "id": "dQw4w9WgXcQ", "channel": "", "views": null, "duration": null, "then_channel": "Chan", "then_info": "1.5M views · 3:33"},
+    {"line": "dQw4w9WgXcQ\tNA\tNA\tNA", "id": "dQw4w9WgXcQ", "channel": "", "views": null, "duration": null, "then_channel": "Chan", "then_info": "1.5M views · 3:33"}
   ],
-  "songs": [
-    {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "category": "Music", "song": true},
-    {"url": "https://www.youtube.com/watch?v=jNQXAC9IVRw", "category": "Film & Animation", "song": false},
-    {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "category": "", "song": false},
-    {"url": "https://www.youtube.com/shorts/aqz-KE-bpKQ", "category": "Music", "song": false}
+  "recommended": {
+    "_type": "playlist",
+    "title": "My Supermix",
+    "entries": [
+      {"_type": "url", "ie_key": "Youtube", "id": "OVQXiKnx3mE", "title": "moonlight", "url": "https://music.youtube.com/shorts/OVQXiKnx3mE", "thumbnails": [{"url": "https://i.ytimg.com/vi/OVQXiKnx3mE/hq720_2.jpg"}]},
+      {"_type": "url", "ie_key": "Youtube", "id": "TO-_3tck2tg", "title": "Bones", "url": "https://music.youtube.com/shorts/TO-_3tck2tg"}
+    ]
+  },
+  "account_playlists": {
+    "_type": "playlist",
+    "id": "playlists",
+    "entries": [
+      {"_type": "url", "ie_key": "YoutubeTab", "id": "WL", "title": "Watch later", "channel": "View full playlist", "url": "https://www.youtube.com/playlist?list=WL", "thumbnails": [{"url": "https://i.ytimg.com/vi/aaa/hqdefault.jpg"}]},
+      {"_type": "url", "ie_key": "YoutubeTab", "id": "YS", "title": "Saved Shorts", "channel": "View full playlist", "url": "https://www.youtube.com/playlist?list=YS"},
+      {"_type": "url", "ie_key": "YoutubeTab", "id": "PLmine", "title": "", "channel": "View full playlist", "url": "https://www.youtube.com/playlist?list=PLmine", "thumbnails": [{"url": "https://img.example.com/small.jpg"}, {"url": "https://img.example.com/large.jpg"}]},
+      {"_type": "url", "ie_key": "YoutubeTab", "id": "PLsaved", "title": "Saved mix", "channel": "Some Channel", "url": "https://www.youtube.com/playlist?list=PLsaved"},
+      {"_type": "url", "ie_key": "YoutubeTab", "id": "UCx", "title": "A channel", "url": "https://www.youtube.com/channel/UCx"}
+    ]
+  },
+  "account_playlist_hits": [
+    {"id": "LM", "url": "https://music.youtube.com/playlist?list=LM", "title": "Liked music", "owner": "YouTube Music", "thumbnail": ""},
+    {"id": "WL", "url": "https://www.youtube.com/playlist?list=WL", "title": "Watch later", "owner": "Yours", "thumbnail": "https://i.ytimg.com/vi/aaa/hqdefault.jpg"},
+    {"id": "PLmine", "url": "https://www.youtube.com/playlist?list=PLmine", "title": "Untitled", "owner": "Yours", "thumbnail": "https://img.example.com/large.jpg"},
+    {"id": "PLsaved", "url": "https://www.youtube.com/playlist?list=PLsaved", "title": "Saved mix", "owner": "Some Channel", "thumbnail": ""}
+  ],
+  "recommended_hits": [
+    {"id": "OVQXiKnx3mE", "url": "https://www.youtube.com/watch?v=OVQXiKnx3mE", "title": "moonlight", "thumbnail": "https://i.ytimg.com/vi/OVQXiKnx3mE/mqdefault.jpg"},
+    {"id": "TO-_3tck2tg", "url": "https://www.youtube.com/watch?v=TO-_3tck2tg", "title": "Bones", "thumbnail": "https://i.ytimg.com/vi/TO-_3tck2tg/mqdefault.jpg"}
   ],
   "sizes": [[900000, "879 KB"], [3240000, "3.1 MB"], [43240000, "41.2 MB"], [2147483648, "2.00 GB"]],
   "views": [[1, "1 view"], [999, "999 views"], [1000, "1K views"], [1234, "1.2K views"], [12345, "12K views"], [999999, "999K views"], [1500000, "1.5M views"], [2300000000, "2.3B views"]],

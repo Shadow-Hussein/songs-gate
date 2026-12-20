@@ -74,11 +74,14 @@ import com.songsgate.player.yt.Formats
 import com.songsgate.player.yt.YtHit
 import com.songsgate.player.yt.YtProbe
 
-/** A link whose file types are being offered; [title] is shown while it is looked up. */
-private data class PickFor(val url: String, val title: String)
+/**
+ * A link whose file types are being offered; [title] is shown while it is looked up. [signedIn]
+ * looks it up with the account, for the account's private playlists.
+ */
+private data class PickFor(val url: String, val title: String, val signedIn: Boolean = false)
 
-/** [ForYou] is the signed-in user's recommendations. */
-private enum class YtTab { ForYou, Results, Downloads }
+/** [ForYou] and [Playlists] are the signed-in user's recommendations and YouTube playlists. */
+private enum class YtTab { ForYou, Playlists, Results, Downloads }
 
 /** YouTube's own red, so signing in stands out from the app's other buttons. */
 private val YouTubeRed = Color(0xFFFF0033)
@@ -94,6 +97,9 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
     val recs by app.youtube.recs.collectAsStateWithLifecycle()
     val recsLoading by app.youtube.recsLoading.collectAsStateWithLifecycle()
     val recsNote by app.youtube.recsNote.collectAsStateWithLifecycle()
+    val playlists by app.youtube.playlists.collectAsStateWithLifecycle()
+    val playlistsLoading by app.youtube.playlistsLoading.collectAsStateWithLifecycle()
+    val playlistsNote by app.youtube.playlistsNote.collectAsStateWithLifecycle()
     var signingIn by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableStateOf(YtTab.Results) }
@@ -121,9 +127,12 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         if (signedIn) {
             if (app.youtube.recs.value.isEmpty()) app.youtube.loadRecommended()
             if (app.youtube.hits.value.isEmpty()) tab = YtTab.ForYou
-        } else if (tab == YtTab.ForYou) {
+        } else if (tab == YtTab.ForYou || tab == YtTab.Playlists) {
             tab = YtTab.Results
         }
+    }
+    LaunchedEffect(tab, signedIn) {
+        if (tab == YtTab.Playlists && signedIn && app.youtube.playlists.value.isEmpty()) app.youtube.loadPlaylists()
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -154,6 +163,7 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
                         Text(
                             when (t) {
                                 YtTab.ForYou -> "For you"
+                                YtTab.Playlists -> "Playlists"
                                 YtTab.Results -> "Results"
                                 YtTab.Downloads -> if (items.isEmpty()) "Downloads" else "Downloads (${items.size})"
                             },
@@ -164,7 +174,7 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
         }
         if (tab == YtTab.ForYou) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Songs recommended for you", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("Your YouTube Music mix", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { app.youtube.loadRecommended() }, enabled = !recsLoading) { Icon(Icons.Filled.Refresh, "Refresh") }
             }
             if (recsLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
@@ -173,7 +183,7 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
             }
             if (recs.isEmpty()) {
                 Box(Modifier.weight(1f)) {
-                    if (recsNote.isEmpty()) Empty(if (recsLoading) "Finding songs in your recommendations…" else "Songs YouTube recommends for you show here.")
+                    if (recsNote.isEmpty()) Empty(if (recsLoading) "Getting your YouTube Music mix…" else "Songs YouTube Music picks for you show here.")
                 }
             } else {
                 // A grid of cards, like YouTube's home page: one column on a phone, more on a tablet.
@@ -185,6 +195,30 @@ fun YouTubeScreen(app: SongsGateApp, sharedUrl: MutableState<String?>) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     gridItems(recs, key = { it.id }) { h -> HitCard(h) { pickFor = PickFor(h.url, h.title) } }
+                }
+            }
+        } else if (tab == YtTab.Playlists) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Your YouTube playlists", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = { app.youtube.loadPlaylists() }, enabled = !playlistsLoading) { Icon(Icons.Filled.Refresh, "Refresh") }
+            }
+            if (playlistsLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            if (playlistsNote.isNotEmpty()) {
+                Text(playlistsNote, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (playlists.isEmpty()) {
+                Box(Modifier.weight(1f)) {
+                    if (playlistsNote.isEmpty()) Empty(if (playlistsLoading) "Getting your playlists…" else "Your YouTube playlists show here.")
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(280.dp),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    gridItems(playlists, key = { it.id }) { h -> HitCard(h) { pickFor = PickFor(h.url, h.title, signedIn = true) } }
                 }
             }
         } else if (tab == YtTab.Results) {
@@ -257,7 +291,7 @@ private fun HitRow(h: YtHit, onClick: () -> Unit) {
     }
 }
 
-/** A recommendation as YouTube's home page shows one: a large thumbnail with its length, then title, channel and views. */
+/** A recommendation or playlist as YouTube's home page shows one: a large thumbnail with its length, then title, channel and views. */
 @Composable
 private fun HitCard(h: YtHit, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(bottom = 4.dp)) {
@@ -334,7 +368,7 @@ private fun FormatSheet(app: SongsGateApp, p: PickFor, onDismiss: () -> Unit, on
     var probe by remember(p) { mutableStateOf<YtProbe?>(null) }
     var error by remember(p) { mutableStateOf<String?>(null) }
     LaunchedEffect(p) {
-        app.youtube.lookup(p.url).onSuccess { probe = it }.onFailure { error = it.message ?: "Couldn't read that link." }
+        app.youtube.lookup(p.url, p.signedIn).onSuccess { probe = it }.onFailure { error = it.message ?: "Couldn't read that link." }
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {

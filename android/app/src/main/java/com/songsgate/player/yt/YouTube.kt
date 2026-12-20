@@ -45,7 +45,7 @@ class YouTube(private val context: Context, private val library: Library, privat
     /** Bumped by each search, so late details for older results are dropped. */
     @Volatile private var searchGen = 0
 
-    /** The signed-in user's YouTube recommendations, and a note about them (loading, none, failed). */
+    /** The songs YouTube Music picked for the signed-in user, and a note about them (loading, none, failed). */
     private val _recs = MutableStateFlow<List<YtHit>>(emptyList())
     val recs: StateFlow<List<YtHit>> = _recs
     private val _recsLoading = MutableStateFlow(false)
@@ -54,8 +54,15 @@ class YouTube(private val context: Context, private val library: Library, privat
     val recsNote: StateFlow<String> = _recsNote
     private val recsLock = Mutex()
     @Volatile private var recsGen = 0
-    /** Everything YouTube recommended, in its order; only the songs among it show in [recs]. */
-    private val recsFound = mutableListOf<YtHit>()
+
+    /** The signed-in user's YouTube playlists, after Liked music, and a note about them. */
+    private val _playlists = MutableStateFlow<List<YtHit>>(emptyList())
+    val playlists: StateFlow<List<YtHit>> = _playlists
+    private val _playlistsLoading = MutableStateFlow(false)
+    val playlistsLoading: StateFlow<Boolean> = _playlistsLoading
+    private val _playlistsNote = MutableStateFlow("")
+    val playlistsNote: StateFlow<String> = _playlistsNote
+    private val playlistsLock = Mutex()
 
     /** The YouTube sign-in, as a cookies file for yt-dlp. */
     private val cookies = File(context.filesDir, "youtube-cookies.txt")
@@ -75,22 +82,20 @@ class YouTube(private val context: Context, private val library: Library, privat
         cookies.delete()
         _signedIn.value = false
         recsGen++
-        synchronized(recsFound) { recsFound.clear() }
         _recs.value = emptyList()
         _recsNote.value = ""
+        _playlists.value = emptyList()
+        _playlistsNote.value = ""
     }
 
     /** Takes a video out of For you once it is in the library. */
-    private fun dropRec(videoId: String) = synchronized(recsFound) {
-        recsFound.removeAll { it.id == videoId }
-        _recs.update { l -> l.filter { it.id != videoId } }
-    }
+    private fun dropRec(videoId: String) = _recs.update { l -> l.filter { it.id != videoId } }
 
     /** The YouTube videos in the library, by the "[id]" that ends their file names. */
     private fun libraryVideoIds(): Set<String> =
         library.db.tracks().mapNotNullTo(HashSet()) { Formats.fileVideoId(it.track.fileName) }
 
-    /** Loads the signed-in user's recommendations into [recs]. */
+    /** Loads the songs YouTube Music picked for the signed-in user into [recs]. */
     fun loadRecommended() = scope.launch(Dispatchers.IO) {
         if (!_signedIn.value) return@launch
         recsLock.withLock {
@@ -102,40 +107,28 @@ class YouTube(private val context: Context, private val library: Library, privat
                 val req = YoutubeDLRequest(Account.RECOMMENDED_FEED)
                     .addOption("-J").addOption("--flat-playlist").addOption("--no-warnings")
                     .addOption("-I", "1:$RECOMMENDED_RESULTS").addOption("--cookies", cookies.absolutePath)
-                val found = Formats.parseSearch(JSONObject(YoutubeDL.getInstance().execute(req).out))
+                val found = Formats.parseRecommended(JSONObject(YoutubeDL.getInstance().execute(req).out))
                 // Signed out meanwhile.
                 if (!_signedIn.value) return@withLock
-                // YouTube can end a session; yt-dlp then saves the cookies without the account.
-                if (!runCatching { Account.signedIn(cookies.readText()) }.getOrDefault(false)) {
-                    signOut()
-                    _recsNote.value = "YouTube ended the sign-in. Sign in again to see your recommendations."
-                    return@withLock
-                }
+                if (sessionEnded()) return@withLock
                 val gen = ++recsGen
                 // Songs already in the library aren't worth recommending.
                 val have = libraryVideoIds()
                 val fresh = found.filter { it.id !in have }
-                synchronized(recsFound) {
-                    recsFound.clear()
-                    recsFound.addAll(fresh)
-                    _recs.value = emptyList()
-                }
-                _recsNote.value = ""
-                // Only songs show, as the lookups find them, in YouTube's order.
-                lookUpDetails(fresh, REC_DETAIL_WORKERS) { d ->
-                    synchronized(recsFound) {
-                        val i = recsFound.indexOfFirst { it.id == d.id }
-                        if (recsGen != gen || i < 0 || recsFound[i].isSong) return@synchronized
-                        recsFound[i] = recsFound[i].withDetails(d)
-                        if (recsFound[i].isSong) _recs.value = recsFound.filter { it.isSong }
-                    }
-                }
-                if (recsGen == gen) _recsNote.value = when {
+                _recs.value = fresh
+                _recsNote.value = when {
                     found.isEmpty() ->
-                        "YouTube has no recommendations for this account yet. They come from what you watch on YouTube with watch history on."
-                    _recs.value.isEmpty() ->
-                        "YouTube isn't recommending any songs you don't already have right now. Listening to music on YouTube brings more."
+                        "YouTube Music has no mix for this account yet. It makes one from the music you play on YouTube and YouTube Music."
+                    fresh.isEmpty() ->
+                        "You already have every song in your YouTube Music mix. YouTube Music changes it now and then; Refresh to look again."
                     else -> ""
+                }
+                _recsLoading.value = false
+                // Channels, views and lengths fill in as the lookups come back, without holding up Refresh.
+                scope.launch(Dispatchers.IO) {
+                    lookUpDetails(fresh, REC_DETAIL_WORKERS) { d ->
+                        if (recsGen == gen) _recs.update { l -> l.map { if (it.id == d.id) it.withDetails(d) else it } }
+                    }
                 }
             } catch (e: Exception) {
                 _recsNote.value = "Couldn't get your recommendations: ${cleanError(e.message)}. Updating yt-dlp often fixes this."
@@ -230,13 +223,53 @@ class YouTube(private val context: Context, private val library: Library, privat
         }
     }
 
-    /** Looks a link up: its videos and the file types and qualities to offer. */
-    suspend fun lookup(rawUrl: String): Result<YtProbe> = withContext(Dispatchers.IO) {
+    /** Loads the signed-in user's YouTube playlists into [playlists]. */
+    fun loadPlaylists() = scope.launch(Dispatchers.IO) {
+        if (!_signedIn.value) return@launch
+        playlistsLock.withLock {
+            _playlistsLoading.value = true
+            _playlistsNote.value = if (ready) "" else "Preparing yt-dlp (first time only)…"
+            try {
+                ensureReady()
+                // yt-dlp also saves back any cookies YouTube changes.
+                val req = YoutubeDLRequest(Account.ACCOUNT_PLAYLISTS)
+                    .addOption("-J").addOption("--flat-playlist").addOption("--no-warnings")
+                    .addOption("--cookies", cookies.absolutePath)
+                val found = Formats.parseAccountPlaylists(JSONObject(YoutubeDL.getInstance().execute(req).out))
+                if (!_signedIn.value) return@withLock
+                if (sessionEnded()) return@withLock
+                _playlists.value = found
+                _playlistsNote.value = ""
+            } catch (e: Exception) {
+                _playlistsNote.value = "Couldn't get your playlists: ${cleanError(e.message)}. Updating yt-dlp often fixes this."
+            } finally {
+                _playlistsLoading.value = false
+            }
+        }
+    }
+
+    /**
+     * Signs out if YouTube ended the session; yt-dlp then saves the cookies without the account.
+     * Said in [status], as signing out leaves the For you and Playlists tabs.
+     */
+    private fun sessionEnded(): Boolean {
+        if (runCatching { Account.signedIn(cookies.readText()) }.getOrDefault(false)) return false
+        signOut()
+        _status.value = SESSION_ENDED
+        return true
+    }
+
+    /**
+     * Looks a link up: its videos and the file types and qualities to offer. [signedIn] looks it
+     * up with the account's cookies, for its private playlists (Watch later, Liked videos).
+     */
+    suspend fun lookup(rawUrl: String, signedIn: Boolean = false): Result<YtProbe> = withContext(Dispatchers.IO) {
         val url = rawUrl.trim()
         if (!url.startsWith("http")) return@withContext Result.failure(IllegalArgumentException("That doesn't look like a link."))
         runCatching {
             ensureReady()
-            probe(url)
+            val withCookies = signedIn && _signedIn.value
+            probe(url, withCookies).also { if (withCookies && sessionEnded()) throw IllegalStateException(SESSION_ENDED) }
         }.mapCatching { if (it.entries.isEmpty()) throw IllegalStateException("No videos found at that link.") else it }
     }
 
@@ -297,8 +330,10 @@ class YouTube(private val context: Context, private val library: Library, privat
         }?.track?.id
     }
 
-    private fun probe(url: String): YtProbe {
+    private fun probe(url: String, withCookies: Boolean): YtProbe {
         val req = YoutubeDLRequest(url).addOption("-J").addOption("--flat-playlist").addOption("--no-warnings")
+        // yt-dlp also saves back any cookies YouTube changes.
+        if (withCookies) req.addOption("--cookies", cookies.absolutePath)
         val res = YoutubeDL.getInstance().execute(req)
         return parseProbe(JSONObject(res.out), url)
     }
@@ -332,6 +367,7 @@ class YouTube(private val context: Context, private val library: Library, privat
         private const val UPDATE_EVERY_MS = 7L * 24 * 60 * 60 * 1000
         private const val SEARCH_RESULTS = 20
         /** More than For you shows: only the songs among them are kept. */
+        private const val SESSION_ENDED = "YouTube ended the sign-in. Sign in again to see your recommendations and playlists."
         private const val RECOMMENDED_RESULTS = 40
         /** yt-dlp runs that look up search results' channels and views at the same time. */
         private const val DETAIL_WORKERS = 2
@@ -366,7 +402,9 @@ class YouTube(private val context: Context, private val library: Library, privat
                     if (t == "[Private video]" || t == "[Deleted video]") return@mapNotNull null
                     val id = str(e, "id")
                     var u = str(e, "url", "webpage_url")
-                    if (!u.startsWith("http")) {
+                    // YouTube Music playlists (Liked music) list music.youtube.com links, which
+                    // yt-dlp only reaches by redirecting.
+                    if (!u.startsWith("http") || ("music.youtube.com/" in u && id.isNotEmpty())) {
                         if (id.isEmpty()) return@mapNotNull null
                         u = "https://www.youtube.com/watch?v=$id"
                     }

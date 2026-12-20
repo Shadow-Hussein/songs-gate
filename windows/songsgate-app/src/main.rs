@@ -73,6 +73,20 @@ enum Listing {
     ForYou,
 }
 
+/// The YouTube page's lists of videos or playlists, each with its own model and generation.
+#[derive(Clone, Copy, PartialEq)]
+enum Shelf {
+    Results,
+    ForYou,
+    Playlists,
+}
+
+impl Shelf {
+    fn of(for_you: bool) -> Self {
+        if for_you { Shelf::ForYou } else { Shelf::Results }
+    }
+}
+
 /// Runs when the user confirms a question.
 type OnYes = Box<dyn FnOnce(&App)>;
 /// Runs with the name the user typed.
@@ -112,12 +126,13 @@ struct State {
     /// The YouTube search results, and the recommendations, on screen.
     hits: Vec<Hit>,
     rec_hits: Vec<Hit>,
-    /// Everything YouTube recommended, in its order; only the songs among it show in For you.
-    rec_found: Vec<Hit>,
+    /// The signed-in user's playlists, as cards.
+    playlists: Vec<Hit>,
     /// Bumped by each search, each fetch of the recommendations and each format lookup, so late
     /// answers to older ones are dropped.
     search_gen: u64,
     rec_gen: u64,
+    pl_gen: u64,
     picker_gen: u64,
     /// The link whose file types are offered, and what yt-dlp said about it.
     pending: Option<(String, Probe)>,
@@ -158,6 +173,7 @@ struct App {
     downloads: Rc<VecModel<DownloadItem>>,
     results: Rc<VecModel<ResultItem>>,
     recs: Rc<VecModel<ResultItem>>,
+    playlists: Rc<VecModel<ResultItem>>,
     mdns: RefCell<Option<ServiceDaemon>>,
     sign_in: RefCell<Option<signin::SignIn>>,
     state: RefCell<State>,
@@ -252,12 +268,14 @@ fn main() -> anyhow::Result<()> {
     let downloads = Rc::new(VecModel::<DownloadItem>::default());
     let results = Rc::new(VecModel::<ResultItem>::default());
     let recs = Rc::new(VecModel::<ResultItem>::default());
+    let playlists = Rc::new(VecModel::<ResultItem>::default());
     ui.set_tracks(ModelRc::from(tracks.clone()));
     ui.set_filter_rows(ModelRc::from(filter_rows.clone()));
     ui.set_queue_next(ModelRc::from(queue_next.clone()));
     ui.set_downloads(ModelRc::from(downloads.clone()));
     ui.set_results(ModelRc::from(results.clone()));
     ui.set_yt_recs(ModelRc::from(recs.clone()));
+    ui.set_yt_playlists(ModelRc::from(playlists.clone()));
     ui.set_volume(volume);
     ui.set_shuffle(shuffle);
     ui.set_repeat_mode(repeat.as_int());
@@ -288,6 +306,7 @@ fn main() -> anyhow::Result<()> {
         downloads,
         results,
         recs,
+        playlists,
         mdns: RefCell::new(None),
         sign_in: RefCell::new(None),
         state: RefCell::new(state),
@@ -441,6 +460,8 @@ fn wire(ui: &AppWindow) {
     ui.on_yt_sign_in(|| with_app(|a| a.yt_sign_in()));
     ui.on_yt_sign_out(|| with_app(|a| a.yt_sign_out()));
     ui.on_yt_for_you(|| with_app(|a| a.yt_list(Listing::ForYou)));
+    ui.on_yt_load_playlists(|refresh| with_app(|a| a.yt_load_playlists(refresh)));
+    ui.on_yt_open_playlist(|i| with_app(|a| a.yt_open_playlist(i as usize)));
     ui.on_show_youtube(|| with_app(|a| a.show_youtube()));
     ui.on_choose_library_folder(|| with_app(|a| a.choose_library_folder()));
     ui.on_open_library_folder(|| {
@@ -1820,16 +1841,30 @@ impl App {
             let mut st = self.state.borrow_mut();
             st.rec_gen += 1;
             st.rec_hits.clear();
-            st.rec_found.clear();
+            st.pl_gen += 1;
+            st.playlists.clear();
         }
         self.recs.set_vec(Vec::new());
+        self.playlists.set_vec(Vec::new());
         let ui = self.ui();
         ui.set_yt_signed_in(false);
         ui.set_yt_recs_loading(false);
         ui.set_yt_recs_note("".into());
-        if ui.get_yt_tab() == 0 {
+        ui.set_yt_pls_loading(false);
+        ui.set_yt_pls_note("".into());
+        if matches!(ui.get_yt_tab(), 0 | 3) {
             ui.set_yt_tab(1);
         }
+    }
+
+    /// YouTube can end a session; yt-dlp then saves the cookies without the account.
+    fn session_ended(&self) {
+        if !self.ui().get_yt_signed_in() {
+            return;
+        }
+        let _ = std::fs::remove_file(&self.paths.cookies);
+        self.signed_out();
+        self.ui().set_yt_status("YouTube ended the sign-in. Sign in again to see your recommendations and playlists.".into());
     }
 
     fn set_download(&self, index: usize, status: Option<String>, progress: Option<f32>) {
@@ -1852,7 +1887,7 @@ impl App {
         }
         if text.starts_with("http") {
             self.ui().set_yt_query("".into());
-            self.open_picker(text, String::new());
+            self.open_picker(text, String::new(), false);
         } else {
             self.yt_list(Listing::Search(text));
         }
@@ -1917,18 +1952,15 @@ impl App {
                 Ok(h) if still_signed_in => h,
                 Ok(_) => {
                     return post(move |a| {
-                        // Signed out, or another listing started, meanwhile.
-                        if a.state.borrow().rec_gen != token || !a.ui().get_yt_signed_in() {
-                            return;
+                        // Another listing started meanwhile.
+                        if a.state.borrow().rec_gen == token {
+                            a.session_ended();
                         }
-                        let _ = std::fs::remove_file(&a.paths.cookies);
-                        a.signed_out();
-                        a.ui().set_yt_status("YouTube ended the sign-in. Sign in again to see your recommendations.".into());
                     });
                 }
                 Err(e) => {
                     return post(move |a| {
-                        if !a.current(for_you, token) {
+                        if !a.current(Shelf::of(for_you), token) {
                             return;
                         }
                         let ui = a.ui();
@@ -1954,65 +1986,47 @@ impl App {
             };
             let urls: Vec<String> = hits.iter().map(|h| h.url.clone()).collect();
             post(move |a| {
-                if !a.current(for_you, token) {
-                    return;
-                }
-                if for_you {
-                    // Rows appear as the details lookups find the songs among these.
-                    a.ui().set_yt_recs_note("".into());
-                    a.recs.set_vec(Vec::new());
-                    let mut st = a.state.borrow_mut();
-                    st.rec_hits.clear();
-                    st.rec_found = hits;
-                } else {
-                    let ui = a.ui();
-                    ui.set_yt_searching(false);
-                    ui.set_yt_status(if hits.is_empty() { "No videos found." } else { "" }.into());
-                    a.results.set_vec(hits.iter().map(result_row).collect::<Vec<_>>());
-                    for h in &hits {
-                        a.load_thumb(false, token, h);
-                    }
-                    a.state.borrow_mut().hits = hits;
-                }
-            });
-            // Fill in channels, views and categories a few at a time, top results first.
-            let workers: Vec<_> = (0..DETAIL_WORKERS)
-                .map(|w| {
-                    let urls: Vec<String> = urls.iter().skip(w).step_by(DETAIL_WORKERS).cloned().collect();
-                    let yt = yt.clone();
-                    tokio::spawn(async move {
-                        let _ = yt.details(&urls, |d| post(move |a| a.set_details(for_you, token, d))).await;
-                    })
-                })
-                .collect();
-            if !for_you {
-                return;
-            }
-            for w in workers {
-                let _ = w.await;
-            }
-            post(move |a| {
-                if !a.current(true, token) {
+                if !a.current(Shelf::of(for_you), token) {
                     return;
                 }
                 let ui = a.ui();
-                ui.set_yt_recs_loading(false);
-                ui.set_yt_recs_note(
-                    if !any {
-                        "YouTube has no recommendations for this account yet. They come from what you watch on YouTube with watch history on."
-                    } else if a.recs.row_count() == 0 {
-                        "YouTube isn't recommending any songs you don't already have right now. Listening to music on YouTube brings more."
-                    } else {
-                        ""
-                    }
-                    .into(),
-                );
+                if for_you {
+                    ui.set_yt_recs_loading(false);
+                    ui.set_yt_recs_note(
+                        if !any {
+                            "YouTube Music has no mix for this account yet. It makes one from the music you play on YouTube and YouTube Music."
+                        } else if hits.is_empty() {
+                            "You already have every song in your YouTube Music mix. YouTube Music changes it now and then; Refresh to look again."
+                        } else {
+                            ""
+                        }
+                        .into(),
+                    );
+                } else {
+                    ui.set_yt_searching(false);
+                    ui.set_yt_status(if hits.is_empty() { "No videos found." } else { "" }.into());
+                }
+                let model = a.model(Shelf::of(for_you));
+                model.set_vec(hits.iter().map(result_row).collect::<Vec<_>>());
+                for h in &hits {
+                    a.load_thumb(Shelf::of(for_you), token, h);
+                }
+                let mut st = a.state.borrow_mut();
+                *(if for_you { &mut st.rec_hits } else { &mut st.hits }) = hits;
             });
+            // Fill in channels, views and lengths a few at a time, top results first.
+            for w in 0..DETAIL_WORKERS {
+                let urls: Vec<String> = urls.iter().skip(w).step_by(DETAIL_WORKERS).cloned().collect();
+                let yt = yt.clone();
+                tokio::spawn(async move {
+                    let _ = yt.details(&urls, |d| post(move |a| a.set_details(for_you, token, d))).await;
+                });
+            }
         });
     }
 
     /// Fetches a result's thumbnail, or takes it from the cache, and shows it.
-    fn load_thumb(&self, for_you: bool, token: u64, hit: &Hit) {
+    fn load_thumb(&self, shelf: Shelf, token: u64, hit: &Hit) {
         if hit.thumbnail.is_empty() {
             return;
         }
@@ -2022,62 +2036,54 @@ impl App {
             if !path.exists() && ytdlp::fetch_to(&url, &path).await.is_err() {
                 return;
             }
-            post(move |a| a.set_thumb(for_you, token, &id, &path));
+            post(move |a| a.set_thumb(shelf, token, &id, &path));
         });
     }
 
-    /// Whether `token` is still the latest listing of the For you or the Results tab.
-    fn current(&self, for_you: bool, token: u64) -> bool {
+    /// Whether `token` is still the latest listing of `shelf`.
+    fn current(&self, shelf: Shelf, token: u64) -> bool {
         let st = self.state.borrow();
-        (if for_you { st.rec_gen } else { st.search_gen }) == token
+        token
+            == match shelf {
+                Shelf::Results => st.search_gen,
+                Shelf::ForYou => st.rec_gen,
+                Shelf::Playlists => st.pl_gen,
+            }
+    }
+
+    fn model(&self, shelf: Shelf) -> &VecModel<ResultItem> {
+        match shelf {
+            Shelf::Results => &self.results,
+            Shelf::ForYou => &self.recs,
+            Shelf::Playlists => &self.playlists,
+        }
     }
 
     fn set_details(&self, for_you: bool, token: u64, d: Details) {
-        if !self.current(for_you, token) {
+        if !self.current(Shelf::of(for_you), token) {
             return;
-        }
-        if for_you {
-            return self.add_rec(token, d);
         }
         let updated = {
             let mut st = self.state.borrow_mut();
-            st.hits.iter().position(|h| h.id == d.id).map(|i| {
-                st.hits[i].add_details(&d);
-                (i, st.hits[i].clone())
+            let hits = if for_you { &mut st.rec_hits } else { &mut st.hits };
+            hits.iter().position(|h| h.id == d.id).map(|i| {
+                hits[i].add_details(&d);
+                (i, hits[i].clone())
             })
         };
         let Some((i, hit)) = updated else { return };
-        if let Some(mut row) = self.results.row_data(i) {
+        let model = self.model(Shelf::of(for_you));
+        if let Some(mut row) = model.row_data(i) {
             row.channel = hit.channel.into();
             row.info = hit.info.into();
-            self.results.set_row_data(i, row);
+            model.set_row_data(i, row);
         }
-    }
-
-    /// Shows a recommendation in For you once its details say it is a song, in YouTube's order.
-    fn add_rec(&self, token: u64, d: Details) {
-        let (at, hit) = {
-            let mut st = self.state.borrow_mut();
-            let Some(i) = st.rec_found.iter().position(|h| h.id == d.id) else { return };
-            let was_song = st.rec_found[i].is_song();
-            st.rec_found[i].add_details(&d);
-            if was_song || !st.rec_found[i].is_song() {
-                return;
-            }
-            let at = st.rec_found[..i].iter().filter(|h| h.is_song()).count();
-            let hit = st.rec_found[i].clone();
-            st.rec_hits.insert(at, hit.clone());
-            (at, hit)
-        };
-        self.recs.insert(at, result_row(&hit));
-        self.load_thumb(true, token, &hit);
     }
 
     /// Takes a video out of For you once it is in the library.
     fn drop_rec(&self, video_id: &str) {
         let at = {
             let mut st = self.state.borrow_mut();
-            st.rec_found.retain(|h| h.id != video_id);
             let at = st.rec_hits.iter().position(|h| h.id == video_id);
             if let Some(i) = at {
                 st.rec_hits.remove(i);
@@ -2089,16 +2095,21 @@ impl App {
         }
     }
 
-    fn set_thumb(&self, for_you: bool, token: u64, id: &str, path: &Path) {
-        if !self.current(for_you, token) {
+    fn set_thumb(&self, shelf: Shelf, token: u64, id: &str, path: &Path) {
+        if !self.current(shelf, token) {
             return;
         }
         let index = {
             let st = self.state.borrow();
-            (if for_you { &st.rec_hits } else { &st.hits }).iter().position(|h| h.id == id)
+            let hits = match shelf {
+                Shelf::Results => &st.hits,
+                Shelf::ForYou => &st.rec_hits,
+                Shelf::Playlists => &st.playlists,
+            };
+            hits.iter().position(|h| h.id == id)
         };
         let Some(index) = index else { return };
-        let model = if for_you { &self.recs } else { &self.results };
+        let model = self.model(shelf);
         let (Some(mut row), Ok(img)) = (model.row_data(index), slint::Image::load_from_path(path)) else { return };
         row.thumb = img;
         row.has_thumb = true;
@@ -2111,12 +2122,65 @@ impl App {
             if for_you { st.rec_hits.get(index).cloned() } else { st.hits.get(index).cloned() }
         };
         if let Some(h) = hit {
-            self.open_picker(h.url, h.title);
+            self.open_picker(h.url, h.title, false);
         }
     }
 
-    /// Looks the link up and shows the file types and qualities it can be saved in.
-    fn open_picker(&self, url: String, title: String) {
+    /// Shows the Playlists tab, fetching the account's playlists the first time or on `refresh`.
+    fn yt_load_playlists(&self, refresh: bool) {
+        let ui = self.ui();
+        ui.set_yt_tab(3);
+        if ui.get_yt_pls_loading() || (!refresh && self.playlists.row_count() > 0) {
+            return;
+        }
+        let token = {
+            let mut st = self.state.borrow_mut();
+            st.pl_gen += 1;
+            st.pl_gen
+        };
+        ui.set_yt_pls_loading(true);
+        ui.set_yt_pls_note(self.first_use_note(""));
+        let yt = self.yt.clone();
+        let cookies = self.paths.cookies.clone();
+        self.rt.spawn(async move {
+            let res = yt.account_playlists(&cookies).await;
+            let still_signed_in = tokio::fs::read_to_string(&cookies).await.is_ok_and(|t| youtube::signed_in(&t));
+            post(move |a| {
+                if !a.current(Shelf::Playlists, token) {
+                    return;
+                }
+                let ui = a.ui();
+                ui.set_yt_pls_loading(false);
+                let hits = match res {
+                    Ok(_) if !still_signed_in => return a.session_ended(),
+                    Ok(h) => h,
+                    Err(e) => {
+                        return ui.set_yt_pls_note(
+                            format!("Couldn't get your playlists: {e}. Updating yt-dlp often fixes this.").into(),
+                        );
+                    }
+                };
+                ui.set_yt_pls_note("".into());
+                a.playlists.set_vec(hits.iter().map(result_row).collect::<Vec<_>>());
+                for h in &hits {
+                    a.load_thumb(Shelf::Playlists, token, h);
+                }
+                a.state.borrow_mut().playlists = hits;
+            });
+        });
+    }
+
+    /// Opens one of the account's playlists in the picker, signed in so private ones open too.
+    fn yt_open_playlist(&self, index: usize) {
+        let hit = self.state.borrow().playlists.get(index).cloned();
+        if let Some(h) = hit {
+            self.open_picker(h.url, h.title, true);
+        }
+    }
+
+    /// Looks the link up and shows the file types and qualities it can be saved in. `signed_in`
+    /// looks it up with the account's cookies, for its private playlists.
+    fn open_picker(&self, url: String, title: String, signed_in: bool) {
         let token = {
             let mut st = self.state.borrow_mut();
             st.picker_gen += 1;
@@ -2130,14 +2194,23 @@ impl App {
         ui.set_picker_loading(true);
         ui.set_picker_open(true);
         let yt = self.yt.clone();
+        let cookies = signed_in.then(|| self.paths.cookies.clone());
         self.rt.spawn(async move {
-            let res = yt.probe(&url).await;
+            let res = yt.probe(&url, cookies.as_deref()).await;
+            let ended = match &cookies {
+                Some(c) => !tokio::fs::read_to_string(c).await.is_ok_and(|t| youtube::signed_in(&t)),
+                None => false,
+            };
             let has_ffmpeg = yt.has_ffmpeg();
             post(move |a| {
                 if a.state.borrow().picker_gen != token {
                     return;
                 }
                 let ui = a.ui();
+                if ended {
+                    ui.set_picker_open(false);
+                    return a.session_ended();
+                }
                 ui.set_picker_loading(false);
                 let probe = match res {
                     Ok(p) if !p.entries.is_empty() => p,

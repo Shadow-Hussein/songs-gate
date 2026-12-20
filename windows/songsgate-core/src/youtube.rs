@@ -258,13 +258,11 @@ pub struct Hit {
     pub thumbnail: String,
     pub views: Option<u64>,
     pub duration: Option<f64>,
-    /// YouTube's category, e.g. "Music"; empty until a details lookup finds it.
-    pub category: String,
 }
 
-/// What `yt-dlp -O` prints per video to fill in a search result: flat searches no longer carry
-/// the channel, the views or the category.
-pub const DETAILS_TEMPLATE: &str = "%(id)s\t%(channel,uploader|)s\t%(view_count|)s\t%(categories.0|)s";
+/// What `yt-dlp -O` prints per video to fill in a search result or a recommendation: flat
+/// searches no longer carry the channel or the views, and YouTube Music mixes not even the length.
+pub const DETAILS_TEMPLATE: &str = "%(id)s\t%(channel,uploader|)s\t%(view_count|)s\t%(duration|)s";
 
 /// What a details lookup found about one video.
 #[derive(Clone, Debug, PartialEq)]
@@ -272,7 +270,7 @@ pub struct Details {
     pub id: String,
     pub channel: String,
     pub views: Option<u64>,
-    pub category: String,
+    pub duration: Option<f64>,
 }
 
 /// The details in one line printed with [`DETAILS_TEMPLATE`].
@@ -281,20 +279,12 @@ pub fn parse_details(line: &str) -> Option<Details> {
     let id = p.next()?.trim();
     let channel = p.next()?.trim();
     let views = p.next()?.trim().parse().ok();
-    let category = p.next().unwrap_or("").trim();
+    let duration = p.next().and_then(|d| d.trim().parse().ok());
     if id.is_empty() {
         return None;
     }
-    let na = |s: &str| if s == "NA" { String::new() } else { s.to_string() };
-    Some(Details { id: id.to_string(), channel: na(channel), views, category: na(category) })
-}
-
-/// The category YouTube gives songs and music videos.
-const MUSIC_CATEGORY: &str = "Music";
-
-/// Whether a video is a song, so For you can leave out everything else. Shorts are clips, not songs.
-pub fn is_song(url: &str, category: &str) -> bool {
-    category == MUSIC_CATEGORY && !url.contains("/shorts/")
+    let channel = if channel == "NA" { "" } else { channel };
+    Some(Details { id: id.to_string(), channel: channel.to_string(), views, duration })
 }
 
 fn info_text(views: Option<u64>, duration: Option<f64>) -> String {
@@ -317,14 +307,10 @@ impl Hit {
         if d.views.is_some() {
             self.views = d.views;
         }
-        if !d.category.is_empty() {
-            self.category = d.category.clone();
+        if d.duration.is_some() {
+            self.duration = d.duration;
         }
         self.info = info_text(self.views, self.duration);
-    }
-
-    pub fn is_song(&self) -> bool {
-        is_song(&self.url, &self.category)
     }
 }
 
@@ -365,10 +351,69 @@ pub fn parse_search(v: &Value) -> Vec<Hit> {
                 thumbnail,
                 views,
                 duration,
-                category: String::new(),
             })
         })
         .collect()
+}
+
+/// Songs from the recommendations mix ([`RECOMMENDED_FEED`]). yt-dlp gives each one a
+/// music.youtube.com/shorts/ link although they are full songs, so they get a normal watch link.
+pub fn parse_recommended(v: &Value) -> Vec<Hit> {
+    let mut hits = parse_search(v);
+    for h in &mut hits {
+        h.url = format!("https://www.youtube.com/watch?v={}", h.id);
+        h.thumbnail = format!("https://i.ytimg.com/vi/{}/mqdefault.jpg", h.id);
+    }
+    hits
+}
+
+/// The signed-in user's playlists page: Watch later, Liked videos, their own playlists and the
+/// ones they saved. Reading it, and opening the private ones, needs the account's cookies.
+pub const ACCOUNT_PLAYLISTS: &str = "https://www.youtube.com/feed/playlists";
+
+/// YouTube Music's Liked music, which the playlists page leaves out.
+pub const LIKED_MUSIC_URL: &str = "https://music.youtube.com/playlist?list=LM";
+
+/// What the playlists page shows instead of an owner on the user's own playlists.
+const OWN_PLAYLIST_MARK: &str = "View full playlist";
+
+/// Saved Shorts: clips, not songs.
+const SAVED_SHORTS: &str = "YS";
+
+/// The user's playlists from `yt-dlp -J --flat-playlist` of [`ACCOUNT_PLAYLISTS`], after Liked
+/// music. Each is a [`Hit`] whose channel is the owner, or "Yours".
+pub fn parse_account_playlists(v: &Value) -> Vec<Hit> {
+    let liked = Hit {
+        id: "LM".into(),
+        url: LIKED_MUSIC_URL.into(),
+        title: "Liked music".into(),
+        channel: "YouTube Music".into(),
+        info: String::new(),
+        thumbnail: String::new(),
+        views: None,
+        duration: None,
+    };
+    let empty = vec![];
+    let found = v["entries"].as_array().unwrap_or(&empty).iter().filter_map(|e| {
+        let id = s(e, "id");
+        let url = s(e, "url");
+        if id.is_empty() || id == SAVED_SHORTS || !url.contains("list=") {
+            return None;
+        }
+        let owner = s(e, "channel");
+        Some(Hit {
+            id: id.into(),
+            url: url.into(),
+            title: if s(e, "title").is_empty() { "Untitled".into() } else { s(e, "title").into() },
+            channel: if owner.is_empty() || owner == OWN_PLAYLIST_MARK { "Yours".into() } else { owner.into() },
+            info: String::new(),
+            // The largest is listed last.
+            thumbnail: e["thumbnails"].as_array().and_then(|t| t.last()).map(|t| s(t, "url").to_string()).unwrap_or_default(),
+            views: None,
+            duration: None,
+        })
+    });
+    std::iter::once(liked).chain(found).collect()
 }
 
 pub fn fmt_size(bytes: u64) -> String {
@@ -427,8 +472,10 @@ pub const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?service=
 /// Google ends the session.
 pub const PARK_URL: &str = "https://www.youtube.com/robots.txt";
 
-/// yt-dlp's name for the signed-in user's home page recommendations.
-pub const RECOMMENDED_FEED: &str = ":ytrec";
+/// YouTube Music's "My Supermix": songs picked for the signed-in account from what it listens to.
+/// The home page feed (`:ytrec`) was mostly other videos, and yt-dlp can't read YouTube Music's
+/// home page. Without the account's cookies YouTube says this playlist doesn't exist.
+pub const RECOMMENDED_FEED: &str = "https://music.youtube.com/playlist?list=RDTMAK5uy_kset8DisdE7LSD4TNjEVvrKRTmG7a56sY";
 
 /// The cookie yt-dlp checks to treat a cookies file as signed in, or one of its variants.
 const AUTH_COOKIES: [&str; 3] = ["SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID"];
@@ -542,20 +589,41 @@ mod tests {
             assert_eq!(d.id, s(c, "id"));
             assert_eq!(d.channel, s(c, "channel"));
             assert_eq!(d.views, c["views"].as_u64());
-            assert_eq!(d.category, s(c, "category"));
+            assert_eq!(d.duration, c["duration"].as_f64());
             let hit = hits.iter_mut().find(|h| h.id == d.id).unwrap();
             hit.add_details(&d);
             assert_eq!(hit.channel, s(c, "then_channel"));
             assert_eq!(hit.info, s(c, "then_info"));
-            assert_eq!(hit.is_song(), c["then_song"].as_bool().unwrap());
         }
         assert_eq!(parse_details("\tx\t1"), None);
     }
 
     #[test]
-    fn tells_songs_from_other_videos() {
-        for c in vectors()["songs"].as_array().unwrap() {
-            assert_eq!(is_song(s(c, "url"), s(c, "category")), c["song"].as_bool().unwrap(), "{c}");
+    fn lists_account_playlists() {
+        let t = vectors();
+        let got = parse_account_playlists(&t["account_playlists"]);
+        let want = t["account_playlist_hits"].as_array().unwrap();
+        assert_eq!(got.len(), want.len());
+        for (g, w) in got.iter().zip(want) {
+            assert_eq!(g.id, s(w, "id"));
+            assert_eq!(g.url, s(w, "url"));
+            assert_eq!(g.title, s(w, "title"));
+            assert_eq!(g.channel, s(w, "owner"));
+            assert_eq!(g.thumbnail, s(w, "thumbnail"));
+        }
+    }
+
+    #[test]
+    fn gives_recommendations_watch_links() {
+        let t = vectors();
+        let got = parse_recommended(&t["recommended"]);
+        let want = t["recommended_hits"].as_array().unwrap();
+        assert_eq!(got.len(), want.len());
+        for (g, w) in got.iter().zip(want) {
+            assert_eq!(g.id, s(w, "id"));
+            assert_eq!(g.url, s(w, "url"));
+            assert_eq!(g.title, s(w, "title"));
+            assert_eq!(g.thumbnail, s(w, "thumbnail"));
         }
     }
 

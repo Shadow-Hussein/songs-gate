@@ -542,6 +542,108 @@ component YtTab inherits Rectangle {
     }
 }
 
+// YouTube cards in a grid, like YouTube's home page: For you and the account's playlists.
+component CardGrid inherits ScrollView {
+    in property <[ResultItem]> items;
+    callback open(int);
+    property <length> gap: 16px;
+    property <int> cols: max(1, floor((root.visible-width + root.gap) / (250px + root.gap)));
+    property <length> card-width: (root.visible-width - (root.cols - 1) * root.gap) / root.cols;
+    property <length> thumb-height: root.card-width * 9 / 16;
+    property <length> card-height: root.thumb-height + 92px;
+    content-width: root.visible-width;
+    content-height: ceil(root.items.length / root.cols) * (root.card-height + root.gap);
+    for r[i] in root.items: Rectangle {
+        x: mod(i, root.cols) * (root.card-width + root.gap);
+        y: floor(i / root.cols) * (root.card-height + root.gap);
+        width: root.card-width;
+        height: root.card-height;
+        border-radius: 12px;
+        background: card-ta.has-hover ? Theme.hover : transparent;
+        card-ta := TouchArea {
+            clicked => { root.open(i); }
+        }
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: root.thumb-height;
+            border-radius: 12px;
+            background: Theme.card;
+            clip: true;
+            if r.has-thumb: Image {
+                source: r.thumb;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+            if !r.has-thumb: Text {
+                text: Ic.play;
+                font-family: Theme.icons;
+                font-size: 36px;
+                color: Theme.muted;
+            }
+            if r.length != "": Rectangle {
+                x: parent.width - self.width - 8px;
+                y: parent.height - self.height - 8px;
+                width: length-text.preferred-width + 10px;
+                height: 20px;
+                border-radius: 4px;
+                background: #000000cc;
+                length-text := Text {
+                    text: r.length;
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: #ffffff;
+                }
+            }
+        }
+        HorizontalLayout {
+            x: 0;
+            y: root.thumb-height + 10px;
+            width: parent.width;
+            height: parent.height - root.thumb-height - 10px;
+            padding-left: 4px;
+            spacing: 4px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: 2px;
+                Text {
+                    text: r.title;
+                    height: 40px;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                Text {
+                    text: r.channel;
+                    overflow: elide;
+                    font-size: 12px;
+                    color: Theme.muted;
+                }
+                Text {
+                    text: r.views;
+                    overflow: elide;
+                    font-size: 12px;
+                    color: Theme.muted;
+                }
+            }
+            VerticalLayout {
+                alignment: start;
+                IconButton {
+                    icon: Ic.download;
+                    label: "Download…";
+                    clicked => { root.open(i); }
+                }
+            }
+        }
+    }
+
+}
+
 component NavItem inherits Rectangle {
     in property <string> icon;
     in property <string> label;
@@ -995,7 +1097,11 @@ export component AppWindow inherits Window {
     in property <[ResultItem]> yt-recs;
     in property <bool> yt-recs-loading;
     in property <string> yt-recs-note;
-    // 0 = For you, 1 = Results, 2 = Downloads, as on the phone.
+    // The signed-in user's YouTube playlists.
+    in property <[ResultItem]> yt-playlists;
+    in property <bool> yt-pls-loading;
+    in property <string> yt-pls-note;
+    // 0 = For you, 1 = Results, 2 = Downloads, 3 = Playlists, as on the phone.
     in-out property <int> yt-tab: 1;
     in property <bool> picker-open;
     // A yes/no question drawn inside the window (a native message box can open hidden or behind it).
@@ -1095,6 +1201,9 @@ export component AppWindow inherits Window {
     callback yt-sign-in();
     callback yt-sign-out();
     callback yt-for-you();
+    // Opens the Playlists tab, fetching the playlists the first time, or every time when refreshing.
+    callback yt-load-playlists(bool);
+    callback yt-open-playlist(int);
     callback show-youtube();
     callback choose-library-folder();
     callback open-library-folder();
@@ -1758,7 +1867,7 @@ export component AppWindow inherits Window {
                             color: Theme.muted;
                             wrap: word-wrap;
                         }
-                        // For you (when signed in), Results, Downloads: the phone's tabs.
+                        // For you and Playlists (when signed in), Results, Downloads: the phone's tabs.
                         VerticalLayout {
                             HorizontalLayout {
                                 alignment: start;
@@ -1767,6 +1876,11 @@ export component AppWindow inherits Window {
                                     text: "For you";
                                     selected: root.yt-tab == 0;
                                     clicked => { root.yt-tab = 0; }
+                                }
+                                if root.yt-signed-in: YtTab {
+                                    text: "Playlists";
+                                    selected: root.yt-tab == 3;
+                                    clicked => { root.yt-load-playlists(false); }
                                 }
                                 YtTab {
                                     text: "Results";
@@ -1788,7 +1902,7 @@ export component AppWindow inherits Window {
                         if root.yt-tab == 0: HorizontalLayout {
                             spacing: 8px;
                             Text {
-                                text: "Songs recommended for you";
+                                text: "Your YouTube Music mix";
                                 font-weight: 600;
                                 color: Theme.text;
                                 horizontal-stretch: 1;
@@ -1811,7 +1925,7 @@ export component AppWindow inherits Window {
                         }
                         if root.yt-tab == 0 && root.yt-recs.length == 0: Text {
                             vertical-stretch: 1;
-                            text: root.yt-recs-loading ? "Finding songs in your recommendations…" : "Songs YouTube recommends for you show here.";
+                            text: root.yt-recs-loading ? "Getting your YouTube Music mix…" : "Songs YouTube Music picks for you show here.";
                             color: Theme.muted;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -1832,103 +1946,47 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                         }
                         // For you as a grid of cards, like YouTube's home page.
-                        if root.yt-tab == 0 && root.yt-recs.length > 0: grid := ScrollView {
+                        if root.yt-tab == 0 && root.yt-recs.length > 0: CardGrid {
                             vertical-stretch: 1;
-                            property <length> gap: 16px;
-                            property <int> cols: max(1, floor((self.visible-width + self.gap) / (250px + self.gap)));
-                            property <length> card-width: (self.visible-width - (self.cols - 1) * self.gap) / self.cols;
-                            property <length> thumb-height: self.card-width * 9 / 16;
-                            property <length> card-height: self.thumb-height + 92px;
-                            content-width: self.visible-width;
-                            content-height: ceil(root.yt-recs.length / self.cols) * (self.card-height + self.gap);
-                            for r[i] in root.yt-recs: Rectangle {
-                                x: mod(i, grid.cols) * (grid.card-width + grid.gap);
-                                y: floor(i / grid.cols) * (grid.card-height + grid.gap);
-                                width: grid.card-width;
-                                height: grid.card-height;
-                                border-radius: 12px;
-                                background: card-ta.has-hover ? Theme.hover : transparent;
-                                card-ta := TouchArea {
-                                    clicked => { root.yt-open-result(true, i); }
-                                }
-                                Rectangle {
-                                    x: 0;
-                                    y: 0;
-                                    width: parent.width;
-                                    height: grid.thumb-height;
-                                    border-radius: 12px;
-                                    background: Theme.card;
-                                    clip: true;
-                                    if r.has-thumb: Image {
-                                        source: r.thumb;
-                                        width: parent.width;
-                                        height: parent.height;
-                                        image-fit: cover;
-                                    }
-                                    if !r.has-thumb: Text {
-                                        text: Ic.play;
-                                        font-family: Theme.icons;
-                                        font-size: 36px;
-                                        color: Theme.muted;
-                                    }
-                                    if r.length != "": Rectangle {
-                                        x: parent.width - self.width - 8px;
-                                        y: parent.height - self.height - 8px;
-                                        width: length-text.preferred-width + 10px;
-                                        height: 20px;
-                                        border-radius: 4px;
-                                        background: #000000cc;
-                                        length-text := Text {
-                                            text: r.length;
-                                            font-size: 12px;
-                                            font-weight: 600;
-                                            color: #ffffff;
-                                        }
-                                    }
-                                }
-                                HorizontalLayout {
-                                    x: 0;
-                                    y: grid.thumb-height + 10px;
-                                    width: parent.width;
-                                    height: parent.height - grid.thumb-height - 10px;
-                                    padding-left: 4px;
-                                    spacing: 4px;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        alignment: start;
-                                        spacing: 2px;
-                                        Text {
-                                            text: r.title;
-                                            height: 40px;
-                                            wrap: word-wrap;
-                                            overflow: elide;
-                                            font-size: 14px;
-                                            font-weight: 600;
-                                            color: Theme.text;
-                                        }
-                                        Text {
-                                            text: r.channel;
-                                            overflow: elide;
-                                            font-size: 12px;
-                                            color: Theme.muted;
-                                        }
-                                        Text {
-                                            text: r.views;
-                                            overflow: elide;
-                                            font-size: 12px;
-                                            color: Theme.muted;
-                                        }
-                                    }
-                                    VerticalLayout {
-                                        alignment: start;
-                                        IconButton {
-                                            icon: Ic.download;
-                                            label: "Download…";
-                                            clicked => { root.yt-open-result(true, i); }
-                                        }
-                                    }
-                                }
+                            items: root.yt-recs;
+                            open(i) => { root.yt-open-result(true, i); }
+                        }
+                        // The account's playlists
+                        if root.yt-tab == 3: HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "Your YouTube playlists";
+                                font-weight: 600;
+                                color: Theme.text;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
                             }
+                            IconButton {
+                                icon: Ic.refresh;
+                                label: "Refresh";
+                                enabled: !root.yt-pls-loading;
+                                clicked => { root.yt-load-playlists(true); }
+                            }
+                        }
+                        if root.yt-tab == 3 && root.yt-pls-loading: Bar {
+                            busy: true;
+                        }
+                        if root.yt-tab == 3 && root.yt-pls-note != "": Text {
+                            text: root.yt-pls-note;
+                            color: Theme.muted;
+                            wrap: word-wrap;
+                        }
+                        if root.yt-tab == 3 && root.yt-playlists.length == 0: Text {
+                            vertical-stretch: 1;
+                            text: root.yt-pls-loading ? "Getting your playlists…" : "Your YouTube playlists show here.";
+                            color: Theme.muted;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        if root.yt-tab == 3 && root.yt-playlists.length > 0: CardGrid {
+                            vertical-stretch: 1;
+                            items: root.yt-playlists;
+                            open(i) => { root.yt-open-playlist(i); }
                         }
                         if root.yt-tab == 1 && root.results.length > 0: ListView {
                             vertical-stretch: 1;

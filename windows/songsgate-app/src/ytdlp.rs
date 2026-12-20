@@ -14,7 +14,7 @@ const DOWNLOAD_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/dow
 const FFMPEG_URL: &str =
     "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl-shared.zip";
 const SEARCH_RESULTS: usize = 20;
-/// More than For you shows: only the songs among them are kept.
+/// How many songs of the YouTube Music mix For you shows.
 const RECOMMENDED_RESULTS: usize = 40;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -151,10 +151,16 @@ impl YtDlp {
         Ok(text.lines().last().unwrap_or("").trim().to_string())
     }
 
-    /// Looks a link up without downloading: one video, or a playlist's entries.
-    pub async fn probe(&self, url: &str) -> Result<Probe> {
+    /// Looks a link up without downloading: one video, or a playlist's entries. `cookies` opens
+    /// the account's private playlists (Watch later, Liked videos); yt-dlp saves back any it changes.
+    pub async fn probe(&self, url: &str, cookies: Option<&Path>) -> Result<Probe> {
         self.ensure().await?;
-        let out = self.command().args(["-J", "--flat-playlist", "--no-warnings", url]).output().await?;
+        let mut c = self.command();
+        c.args(["-J", "--flat-playlist", "--no-warnings"]);
+        if let Some(file) = cookies {
+            c.arg("--cookies").arg(file);
+        }
+        let out = c.arg(url).output().await?;
         if !out.status.success() {
             bail!("{}", last_error(&out.stderr));
         }
@@ -178,7 +184,7 @@ impl YtDlp {
         Ok(youtube::parse_search(&v))
     }
 
-    /// The signed-in user's YouTube recommendations. yt-dlp also saves back any cookies YouTube changes.
+    /// Songs YouTube Music picked for the signed-in user. yt-dlp also saves back any cookies YouTube changes.
     pub async fn recommended(&self, cookies: &Path) -> Result<Vec<Hit>> {
         self.ensure().await?;
         let out = self
@@ -192,10 +198,27 @@ impl YtDlp {
             bail!("{}", last_error(&out.stderr));
         }
         let v: serde_json::Value = serde_json::from_slice(&out.stdout).context("unexpected yt-dlp output")?;
-        Ok(youtube::parse_search(&v))
+        Ok(youtube::parse_recommended(&v))
     }
 
-    /// Looks up the channel, views and category of `urls`, calling `found` as each one comes in.
+    /// The signed-in user's playlists, after Liked music. yt-dlp also saves back any cookies YouTube changes.
+    pub async fn account_playlists(&self, cookies: &Path) -> Result<Vec<Hit>> {
+        self.ensure().await?;
+        let out = self
+            .command()
+            .args(["-J", "--flat-playlist", "--no-warnings", "--cookies"])
+            .arg(cookies)
+            .arg(youtube::ACCOUNT_PLAYLISTS)
+            .output()
+            .await?;
+        if !out.status.success() {
+            bail!("{}", last_error(&out.stderr));
+        }
+        let v: serde_json::Value = serde_json::from_slice(&out.stdout).context("unexpected yt-dlp output")?;
+        Ok(youtube::parse_account_playlists(&v))
+    }
+
+    /// Looks up the channel, views and length of `urls`, calling `found` as each one comes in.
     pub async fn details(&self, urls: &[String], found: impl Fn(Details)) -> Result<()> {
         let mut c = self.command();
         c.args(["--skip-download", "--ignore-no-formats-error", "--no-warnings", "-O", youtube::DETAILS_TEMPLATE]).args(urls);
@@ -343,7 +366,9 @@ pub fn parse_probe(v: &serde_json::Value, url: &str) -> Probe {
                 }
                 let id = str_field(e, &["id"]);
                 let mut u = str_field(e, &["url", "webpage_url"]);
-                if !u.starts_with("http") {
+                // YouTube Music playlists (Liked music) list music.youtube.com links, which
+                // yt-dlp only reaches by redirecting.
+                if !u.starts_with("http") || (u.contains("music.youtube.com/") && !id.is_empty()) {
                     if id.is_empty() {
                         return None;
                     }
@@ -380,13 +405,15 @@ mod tests {
             &json!({"_type":"playlist","title":"Mix","entries":[
                 {"id":"a1","url":"https://www.youtube.com/watch?v=a1","title":"One","channel":"Band"},
                 {"id":"b2","title":"[Private video]"},
-                {"id":"c3","title":"Three","uploader":"Up"}
+                {"id":"c3","title":"Three","uploader":"Up"},
+                {"id":"d4","url":"https://music.youtube.com/watch?v=d4","title":"Four"}
             ]}),
             "https://youtube.com/playlist?list=x",
         );
         assert!(p.is_playlist);
         assert_eq!(p.title, "Mix");
-        assert_eq!(p.entries.len(), 2);
+        assert_eq!(p.entries.len(), 3);
+        assert_eq!(p.entries[2].url, "https://www.youtube.com/watch?v=d4");
         assert_eq!(p.entries[1].url, "https://www.youtube.com/watch?v=c3");
         assert_eq!(p.entries[1].artist, "Up");
         assert_eq!(p.entries[0].id, "a1");
