@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Songs;Gate is an audio player for Windows and Android that keeps songs and playlists the same on both devices over the home Wi-Fi. It plays audio only (video files play as sound) and downloads audio from YouTube. See [README.md](README.md) for features, building and releasing, and [docs/sync-protocol.md](docs/sync-protocol.md) for how sync works.
+Songs;Gate is an audio player for Windows, Android and iPhone that keeps songs and playlists the same on every device over the home Wi-Fi. It plays audio only (video files play as sound); the PC and Android apps also download audio from YouTube. See [README.md](README.md) for features, building and releasing, and [docs/sync-protocol.md](docs/sync-protocol.md) for how sync works.
 
 ## Git branches
 
@@ -25,10 +25,12 @@ From the repo root, in PowerShell.
 | `cd android; .\gradlew :app:testDebugUnitTest` | Android unit tests |
 | `cd android; .\gradlew :app:assembleDebug` | Debug APK |
 | `cd android; .\gradlew :app:assembleRelease` | Release APK, shrunk with R8 and signed with the key in `android\signing\` |
+| `cd ios/SongsGateCore; swift test` | iPhone core tests (macOS only) |
+| `cd ios; xcodegen generate` | Makes `SongsGate.xcodeproj` from `project.yml` (macOS only) |
 
 Gradle needs JDK 17 or newer; Android Studio's is at `C:\Program Files\Android\Android Studio\jbr` (set `JAVA_HOME` to it).
 
-Before calling a change done, run what CI runs ([ci.yml](.github/workflows/ci.yml)): the Windows clippy and tests, and the Android unit tests and `assembleRelease`. All must pass.
+Before calling a change done, run what CI runs ([ci.yml](.github/workflows/ci.yml)): the Windows clippy and tests, and the Android unit tests and `assembleRelease`. All must pass. The iPhone app can't be built on this Windows PC: CI's `ios` job (macOS runner) runs its core tests and builds it, so check that job after pushing iPhone changes.
 
 ## Layout
 
@@ -37,10 +39,12 @@ Before calling a change done, run what CI runs ([ci.yml](.github/workflows/ci.ym
 - `windows/songsgate-core`: no UI. Database (`db.rs`, SQLite), clock (`clock.rs`), merge (`merge.rs`), library import and scan (`library.rs`), the sync hub's HTTP server (`server.rs`, axum), mDNS advertising (`mdns.rs`) and yt-dlp output parsing (`youtube.rs`). All unit tested.
 - `windows/songsgate-app`: the Slint UI (`ui/app.slint`), the app (`main.rs`), the player (`player.rs`, WinRT `MediaPlayer` on its own thread), the play queue (`queue.rs`), yt-dlp and ffmpeg handling (`ytdlp.rs`) and the YouTube sign-in window (`signin.rs`, WebView2 through wry).
 - `android/app/src/main/java/com/songsgate/player`: `data/` (SQLite, the library folder, the phone's media list), `sync/` (merge, sync client, NSD discovery, WorkManager job), `player/` (Media3 service and controller), `yt/` (youtubedl-android with its ffmpeg, format choices, YouTube sign-in cookies in `Account.kt`), `ui/` (Compose screens).
+- `ios/SongsGateCore`: Swift package with no UI, tested with `swift test` against the shared test vectors: models, merge and clock, sort, filter, the play queue (`PlayQueue.swift`), the database (`Db.swift`, SQLite3) and the sync client.
+- `ios/SongsGate`: the SwiftUI app: library folder (`Library.swift`), AVPlayer playback (`Player.swift`), Bonjour discovery (`Discovery.swift`), `SyncManager.swift` and the screens. `ios/project.yml` is the XcodeGen spec; the `.xcodeproj` is generated and gitignored. No YouTube on iPhone (yt-dlp can't run there).
 
 ## Architecture
 
-- **The PC is the hub, the phone is the client.** The Windows app runs the HTTP server on port 52801 and advertises it over mDNS. The phone finds it, pairs once with a 6-digit code, and drives every sync run: pull changes, push its own, download and upload missing files, delete files whose tracks are tombstoned.
+- **The PC is the hub, the phones are clients** (Android and iPhone work the same way). The Windows app runs the HTTP server on port 52801 and advertises it over mDNS. The phone finds it, pairs once with a 6-digit code, and drives every sync run: pull changes, push its own, download and upload missing files, delete files whose tracks are tombstoned.
 - **A track's id is the SHA-256 of its file**, so the same file added on both devices is one track. Playlists have UUIDs and an ordered list of track ids.
 - **Live sync:** while the phone app is on screen it keeps a `GET /wait` long poll open. The hub answers when it has a newer record for that phone, or when **Sync now** is clicked on the PC, and the phone then runs a normal sync. Library changes on the phone (`Library.onLocalChange`) sync after a 3-second pause.
 - **Last writer wins per record**, by a hybrid logical clock stamp, with the device id breaking ties. Deletions are tombstones and are never removed, so they can sync.
@@ -60,7 +64,9 @@ Before calling a change done, run what CI runs ([ci.yml](.github/workflows/ci.ym
 
 ### Releasing
 
-Push a tag like `v0.2.0`; the [Release workflow](.github/workflows/release.yml) builds, tests and publishes both apps. The tag sets the version of both (Android `versionCode` = major × 10000 + minor × 100 + patch), so each release needs a higher version. Bump `version` in `windows/songsgate-app/Cargo.toml` and the fallback in `android/app/build.gradle.kts` to match in the same commit.
+Push a tag like `v0.2.0`; the [Release workflow](.github/workflows/release.yml) builds, tests and publishes both apps. The tag sets the version of both (Android `versionCode` = major × 10000 + minor × 100 + patch), so each release needs a higher version. Bump `version` in `windows/songsgate-app/Cargo.toml`, the fallback in `android/app/build.gradle.kts` and `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` in `ios/project.yml` to match in the same commit. Each build job uploads its file straight to a draft release, published once all three are built; nothing goes to Actions artifacts (CI uploads none either).
+
+The iPhone `.ipa` is unsigned (no Apple Developer account); users install it with AltStore or Sideloadly, which sign it with their Apple ID.
 
 ### Signing
 
@@ -84,7 +90,7 @@ Every Android release must be signed with the same key, or phones refuse the upd
 - yt-dlp writes in the Windows code page when its output is piped, which breaks titles with characters like "–". Always pass `--encoding utf-8` (done in `YtDlp::command`) and read its output as bytes.
 - YouTube breaks old yt-dlp versions quickly. Windows fetches the latest `yt-dlp.exe` on first use; Android updates its bundled copy on first use and weekly. HTTP 403 errors on download usually mean yt-dlp is out of date.
 - R8 strips constructors that libraries create by reflection. WorkManager's Room database needed a keep rule in `proguard-rules.pro`; youtubedl-android, Jackson and commons-compress (youtubedl-android unzips Python and ffmpeg with it) are kept there too.
-- Flat yt-dlp searches (`ytsearchN:` with `--flat-playlist`) no longer include the channel or the view count. Both apps fill them in afterwards with `-O` lookups of a few videos at a time (`DETAILS_TEMPLATE`).
+- Flat yt-dlp searches (`ytsearchN:` with `--flat-playlist`) no longer include the channel or the view count. Both apps fill them in afterwards with `-O` lookups of a few videos at a time (`DETAILS_TEMPLATE`). The same lookup gives the category, and For you shows only videos in "Music" (`is_song` / `Formats.isSong`) whose id isn't already in a library file name, so its rows appear as the lookups finish.
 - On Android, a Media3 custom command can reach the session before a `setMediaItems` sent just ahead of it. `PlaybackService` therefore redraws the shuffle order (picked song first) when the new list lands in the player, flagged in `onSetMediaItems`, not from a command sent by `PlayerController`.
 - `if let Some(x) = f(&db.lock().unwrap())` keeps the lock for the whole block. Bind the result to a variable first, or locking again inside deadlocks.
 - In Slint, list rows inside a `ContextMenuArea` collapse unless the area has an explicit height.
@@ -92,6 +98,7 @@ Every Android release must be signed with the same key, or phones refuse the upd
 - Save YouTube sign-in cookies only from `PARK_URL` (`robots.txt`, no scripts). Cookies copied while a YouTube page was still running got the session ended by Google the first time yt-dlp used them. Only the recommendations (`:ytrec`) pass `--cookies`; yt-dlp writes changed cookies back to the file, and both apps sign out if the account cookies are gone afterwards.
 - With a very long checkout path, the MSVC linker fails with LNK1104. Set `CARGO_TARGET_DIR` to a short folder.
 - If Gradle fails to connect to the Kotlin daemon, add `-Pkotlin.compiler.execution.strategy=in-process`.
+- iPhone paths in the database are relative to the Documents folder, since an iOS app's container path changes when the app is updated. The app needs `NSBonjourServices` and `NSLocalNetworkUsageDescription` in `Info.plist` for discovery and LAN access, and `UIFileSharingEnabled` so the Files app shows the library folder.
 - `windows/target/` and Android `build/` folders are generated and gitignored. Don't edit or commit them.
 - The graphify graph in `graphify-out/` is committed (only its cache, `manifest.json` and dated backups are ignored). Never edit it by hand: after changing code, run `graphify update .` and commit the updated graph with the change.
 - Graphify's Kotlin parser treats `open` as the keyword even where Kotlin allows it as a name, and then drops the whole file from the graph. Don't name variables or parameters `open` in Kotlin (use `menuOpen`, `onOpen`).

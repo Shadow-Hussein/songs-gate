@@ -5,7 +5,7 @@ Both apps implement this document. If code and this document disagree, fix one o
 ## Roles
 
 - **Hub:** the Windows app. It runs an HTTP server on TCP port **52801** and advertises it over mDNS.
-- **Client:** the Android app. It finds the hub, pairs once, and then drives every sync run.
+- **Client:** the Android and iPhone apps. A client finds the hub, pairs once, and then drives every sync run.
 
 The result is a full two-way mirror. Every track file and every playlist ends up on both devices, and a deletion on either side is applied on the other.
 
@@ -41,7 +41,7 @@ Two kinds of records are synced. Field names are the JSON names used on the wire
 | `updated_by` | string | |
 | `deleted` | bool | tombstone |
 
-Local-only columns that are **never** sent: the file's path on this device, whether the file is present, and the local change sequence `seq`.
+Local-only columns that are **never** sent: the file's path on this device (the iPhone stores it relative to its library folder), whether the file is present, and the local change sequence `seq`.
 
 ## Clock
 
@@ -137,7 +137,7 @@ Body is the raw file. The hub writes it to a temp file, checks that its SHA-256 
 5. For each non-deleted track whose file the client lacks: `GET /files/{id}` into `<name>.part`, resuming with `Range` if the part exists, verify SHA-256, then move it into place.
 6. Set `pulled = cursor` from step 2, and save the time of the last sync.
 
-A run happens when the user taps **Sync now** on the phone, when the app opens and finds the hub, a few seconds after the user changes the library on the phone, every 6 hours on unmetered Wi-Fi, and, while the app is open, when `GET /wait` returns a new token (a change on the PC, or **Sync now** clicked on the PC). The client keeps one `/wait` request open while the app is on screen, sending the last token it got.
+A run happens when the user taps **Sync now** on the phone, when the app opens and finds the hub, a few seconds after the user changes the library on the phone, every 6 hours on unmetered Wi-Fi (Android only), and, while the app is open, when `GET /wait` returns a new token (a change on the PC, or **Sync now** clicked on the PC). The client keeps one `/wait` request open while the app is on screen, sending the last token it got.
 
 ## Discovery
 

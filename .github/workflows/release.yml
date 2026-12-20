@@ -1,8 +1,10 @@
 name: Release
 
-# Push a tag like v0.2.0 to build both apps and publish them as a GitHub release:
-#   git tag v0.2.0
-#   git push origin v0.2.0
+# Push a tag like v2.0.0 to build the three apps and publish them as a GitHub release:
+#   git tag v2.0.0
+#   git push origin v2.0.0
+# The files go straight onto the release (a draft until every app is built); nothing is kept
+# as an Actions artifact.
 on:
   push:
     tags: ["v*"]
@@ -11,8 +13,32 @@ permissions:
   contents: read
 
 jobs:
+  draft:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'EOF'
+          **Windows:** download the `.exe`. It is a single program with nothing to install: put it anywhere and run it. Windows may warn that the publisher is unknown; choose *More info → Run anyway*. The first time, allow it through the firewall on private networks so your phone can sync.
+
+          **Android:** download the `.apk` on your phone and open it (Android 8.0 or newer). It installs over an earlier Songs;Gate release, keeping your songs, playlists and pairing.
+
+          **iPhone:** download the `.ipa` and install it with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) (iOS 17 or newer). It isn't from the App Store, so it's signed with your own Apple ID when you install it; with a free Apple ID, refresh it in AltStore or Sideloadly every 7 days.
+
+          **First time:** on the phone, open **Sync & settings**, pick your PC (or type its IP address), and enter the 6-digit code shown on the PC under **Sync & settings**.
+          EOF
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Songs;Gate ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes
+
   windows:
+    needs: draft
     runs-on: windows-latest
+    permissions:
+      contents: write
     defaults:
       run:
         shell: bash
@@ -29,14 +55,19 @@ jobs:
           sed -i "0,/^version = .*/s//version = \"$v\"/" songsgate-app/Cargo.toml
       - run: cargo test --workspace
       - run: cargo build --release -p songsgate-app
-      - run: mv target/release/songsgate-app.exe "SongsGate-${GITHUB_REF_NAME#v}-windows-x64.exe"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: windows/SongsGate-*-windows-x64.exe
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f="SongsGate-${GITHUB_REF_NAME#v}-windows-x64.exe"
+          mv target/release/songsgate-app.exe "$f"
+          gh release upload "$GITHUB_REF_NAME" "$f" -R "$GITHUB_REPOSITORY" --clobber
 
   android:
+    needs: draft
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: android
@@ -68,32 +99,56 @@ jobs:
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee certs.txt
           grep -q "CN=SongsGate" certs.txt
-          mv app/build/outputs/apk/release/app-release.apk "SongsGate-${GITHUB_REF_NAME#v}-android.apk"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android
-          path: android/SongsGate-*-android.apk
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f="SongsGate-${GITHUB_REF_NAME#v}-android.apk"
+          mv app/build/outputs/apk/release/app-release.apk "$f"
+          gh release upload "$GITHUB_REF_NAME" "$f" -R "$GITHUB_REPOSITORY" --clobber
+
+  ios:
+    needs: draft
+    runs-on: macos-15
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the core
+        working-directory: ios/SongsGateCore
+        run: swift test
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Build
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          IFS=. read -r major minor patch <<< "$v"
+          patch="${patch%%[!0-9]*}"
+          code=$(( ${major:-0} * 10000 + ${minor:-0} * 100 + ${patch:-0} ))
+          xcodebuild -project SongsGate.xcodeproj -scheme SongsGate -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$v" CURRENT_PROJECT_VERSION="$code" build
+      # Unsigned: AltStore or Sideloadly signs it with the user's Apple ID when installing.
+      - name: Package and upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f="SongsGate-${GITHUB_REF_NAME#v}-iphone.ipa"
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/SongsGate.app Payload/
+          zip -qry "$f" Payload
+          gh release upload "$GITHUB_REF_NAME" "$f" -R "$GITHUB_REPOSITORY" --clobber
 
   publish:
-    needs: [windows, android]
+    needs: [windows, android, ios]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          merge-multiple: true
-      - name: Create the release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          cat > notes.md <<'EOF'
-          **Windows:** download the `.exe`. It is a single program with nothing to install: put it anywhere and run it. Windows may warn that the publisher is unknown; choose *More info → Run anyway*. The first time, allow it through the firewall on private networks so your phone can sync.
-
-          **Android:** download the `.apk` on your phone and open it (Android 8.0 or newer). It installs over an earlier Songs;Gate release, keeping your songs, playlists and pairing.
-
-          **First time:** on the phone, open **Sync**, pick your PC (or type its IP address), and enter the 6-digit code shown on the PC under **Sync & settings**.
-          EOF
-          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" \
-            --title "Songs;Gate ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes \
-            SongsGate-*-windows-x64.exe SongsGate-*-android.apk
+        run: gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft=false --latest

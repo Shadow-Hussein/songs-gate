@@ -25,10 +25,6 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo build --release -p songsgate-app
-      - uses: actions/upload-artifact@v4
-        with:
-          name: songsgate-windows
-          path: windows/target/release/songsgate-app.exe
 
   android:
     runs-on: ubuntu-latest
@@ -43,7 +39,21 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew :app:testDebugUnitTest :app:assembleRelease
-      - uses: actions/upload-artifact@v4
-        with:
-          name: songsgate-android
-          path: android/app/build/outputs/apk/release/app-release.apk
+
+  ios:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the core
+        working-directory: ios/SongsGateCore
+        run: swift test
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Build the app
+        run: |
+          xcodebuild -project SongsGate.xcodeproj -scheme SongsGate -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build
